@@ -1,6 +1,10 @@
 [build]
   command = "npm run build"
   publish = "dist"
+  # Only deploy when the green CI job calls the build hook. Git pushes alone
+  # are skipped (Netlify sets INCOMING_HOOK_TITLE only for hook builds).
+  # Keep builds ACTIVE in Netlify - "Stop builds" would disable hooks too.
+  ignore = 'test -z "$INCOMING_HOOK_TITLE"'
 
 # The service worker must stay fresh so users get new app versions on refresh.
 [[headers]]

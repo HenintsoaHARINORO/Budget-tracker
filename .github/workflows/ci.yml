@@ -22,3 +22,20 @@ jobs:
 
       - name: Run tests
         run: npm test
+
+  deploy:
+    name: Trigger Netlify deploy
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Trigger Netlify build hook
+        env:
+          NETLIFY_DEPLOY_HOOK_URL: ${{ secrets.NETLIFY_DEPLOY_HOOK_URL }}
+        run: |
+          if [ -z "$NETLIFY_DEPLOY_HOOK_URL" ]; then
+            echo "NETLIFY_DEPLOY_HOOK_URL is not set yet - skipping deploy."
+            exit 0
+          fi
+          curl --fail --silent --show-error --request POST "$NETLIFY_DEPLOY_HOOK_URL"

@@ -57,23 +57,30 @@ With coverage:
 npm run test:coverage
 ```
 
-## CI
+## CI / CD
 
-GitHub Actions runs `npm test` on every push and pull request to `main`. See `.github/workflows/ci.yml`.
+One GitHub Actions workflow (`.github/workflows/ci.yml`) does both:
 
-## CD (Netlify)
+```text
+push / PR to main → npm test
+                       │
+                       └─ (green push to main only) → POST Netlify build hook
+                                                          → npm run build → dist/ → live
+```
 
-Netlify watches the GitHub repo and deploys automatically on every push to `main`. No tokens or GitHub secrets needed.
+A failing test never deploys. See `.github/workflows/ci.yml` and `netlify.toml`.
 
 One-time setup:
 
-1. Netlify → **Add new site → Import an existing project** → GitHub → select `Budget-tracker`.
-2. Build settings come from `netlify.toml`: command `npm run build`, publish directory `dist/`. Netlify clones the repo, builds, and publishes only the 8 app files.
-3. Deploy. Every later push to `main` deploys automatically.
+1. Netlify → **Add new site → Import an existing project** → GitHub → select `Budget-tracker`. Keep builds **Active** (don't use "Stop builds" — that also disables build hooks).
+2. In Netlify: **Project configuration → Developer settings → Continuous deployment → Build hooks → Add build hook**, name it e.g. `GitHub Actions`, branch `main`, then copy the URL.
+3. In GitHub: repo → **Settings → Secrets and variables → Actions → New repository secret**:
+   - `NETLIFY_DEPLOY_HOOK_URL` = the hook URL from step 2.
+4. Push to `main`. `netlify.toml`'s `ignore` command skips plain push builds; only the hook build from green CI publishes. (You'll see skipped deploys for the pushes — that's expected.)
 
-CI tests still run on GitHub Actions (`.github/workflows/ci.yml`); a failed test does not block a Netlify deploy — add a Netlify build hook or status check if you want that gate later.
+Until the secret is set, the deploy step safely skips instead of failing CI.
 
-Your live URL will be `https://<site-name>.netlify.app`. Open it once while online, then "Add to Home Screen" — the service worker makes it work offline afterward.
+Your live URL is `https://hijery.netlify.app`. Open it once while online, then "Add to Home Screen" — the service worker makes it work offline afterward.
 
 To build locally: `npm run build` (outputs `dist/`). To preview locally: `npm run serve`.
 
