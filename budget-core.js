@@ -64,8 +64,8 @@
   }
 
   function uid(now, random, randomUUID) {
-    const uuid = typeof randomUUID === 'function'
-      ? randomUUID
+    const uuid = randomUUID !== undefined
+      ? (typeof randomUUID === 'function' ? randomUUID : null)
       : (typeof crypto !== 'undefined' && crypto && typeof crypto.randomUUID === 'function'
         ? () => crypto.randomUUID()
         : null);
