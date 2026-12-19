@@ -93,13 +93,14 @@ test('saveState() writes the exact JSON state under the storage key', () => {
 
 test('uid() returns a unique id, using crypto.randomUUID when available', () => {
   const original = globalThis.crypto;
-  const a = C.uid(1, 0.123456789);
-  const b = C.uid(1, 0.987654321);
-  assert.match(a, /^e_/);
-  assert.notEqual(a, b);
-
-  globalThis.crypto = { randomUUID: () => 'uuid-123' };
   try {
+    globalThis.crypto = undefined;
+    const a = C.uid(1, 0.123456789);
+    const b = C.uid(1, 0.987654321);
+    assert.match(a, /^e_/);
+    assert.notEqual(a, b);
+
+    globalThis.crypto = { randomUUID: () => 'uuid-123' };
     assert.equal(C.uid(), 'uuid-123');
   } finally {
     globalThis.crypto = original;
