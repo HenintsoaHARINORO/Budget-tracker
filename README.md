@@ -63,17 +63,15 @@ GitHub Actions runs `npm test` on every push and pull request to `main`. See `.g
 
 ## CD (Netlify)
 
-Every push to `main` runs the tests, builds `dist/`, and deploys it to Netlify. See `.github/workflows/cd.yml`.
+Netlify watches the GitHub repo and deploys automatically on every push to `main`. No tokens or GitHub secrets needed.
 
 One-time setup:
 
-1. In Netlify, create a site (**Add new site → Deploy manually**) — you can drop the `dist/` folder to create it.
-2. Get a **personal access token**: Netlify → *User settings → Applications → Personal access tokens → New access token*.
-3. Get the **Site ID**: your site → *Site settings → General → Site details*.
-4. In GitHub: repo → *Settings → Secrets and variables → Actions → New repository secret*:
-   - `NETLIFY_AUTH_TOKEN` = the token
-   - `NETLIFY_SITE_ID` = the site ID
-5. Push to `main`. The workflow deploys automatically; before the secrets are set it safely skips the deploy.
+1. Netlify → **Add new site → Import an existing project** → GitHub → select `Budget-tracker`.
+2. Build settings come from `netlify.toml`: command `npm run build`, publish directory `dist/`. Netlify clones the repo, builds, and publishes only the 8 app files.
+3. Deploy. Every later push to `main` deploys automatically.
+
+CI tests still run on GitHub Actions (`.github/workflows/ci.yml`); a failed test does not block a Netlify deploy — add a Netlify build hook or status check if you want that gate later.
 
 Your live URL will be `https://<site-name>.netlify.app`. Open it once while online, then "Add to Home Screen" — the service worker makes it work offline afterward.
 
@@ -91,5 +89,5 @@ To build locally: `npm run build` (outputs `dist/`). To preview locally: `npm ru
 - `icon.svg` — app icon
 - `test/` — automated tests + tiny DOM fakes
 - `scripts/build.js` — copies app files into `dist/` for deployment
-- `.github/workflows/` — CI (tests) and CD (Netlify deploy)
+- `.github/workflows/` — CI (tests)
 - `netlify.toml` — Netlify build command, publish dir, cache/security headers
