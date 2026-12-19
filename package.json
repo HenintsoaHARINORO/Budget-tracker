@@ -4,8 +4,8 @@
   "private": true,
   "description": "Simple offline-first budget PWA with automated tests",
   "scripts": {
-    "test": "node --test test/",
-    "test:coverage": "node --test --experimental-test-coverage test/",
+    "test": "node --test test/*.test.js",
+    "test:coverage": "node --test --experimental-test-coverage test/*.test.js",
     "serve": "python3 -m http.server 8000"
   }
 }
