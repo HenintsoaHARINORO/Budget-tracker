@@ -63,10 +63,13 @@
     storage.setItem(STORAGE_KEY, JSON.stringify(state));
   }
 
-  function uid(now, random) {
-    if (typeof crypto !== 'undefined' && crypto && typeof crypto.randomUUID === 'function') {
-      return crypto.randomUUID();
-    }
+  function uid(now, random, randomUUID) {
+    const uuid = typeof randomUUID === 'function'
+      ? randomUUID
+      : (typeof crypto !== 'undefined' && crypto && typeof crypto.randomUUID === 'function'
+        ? () => crypto.randomUUID()
+        : null);
+    if (uuid) return uuid();
     const n = typeof now === 'number' ? now : Date.now();
     const r = typeof random === 'number' ? random : Math.random();
     return 'e_' + n.toString(36) + '_' + r.toString(36).slice(2, 9);

@@ -91,20 +91,14 @@ test('saveState() writes the exact JSON state under the storage key', () => {
   assert.deepEqual(JSON.parse(written.v), state);
 });
 
-test('uid() returns a unique id, using crypto.randomUUID when available', () => {
-  const original = globalThis.crypto;
-  try {
-    globalThis.crypto = undefined;
-    const a = C.uid(1, 0.123456789);
-    const b = C.uid(1, 0.987654321);
-    assert.match(a, /^e_/);
-    assert.notEqual(a, b);
+test('uid() returns a unique id, using randomUUID when supplied', () => {
+  const a = C.uid(1, 0.123456789, null);
+  const b = C.uid(1, 0.987654321, null);
+  assert.match(a, /^e_/);
+  assert.notEqual(a, b);
 
-    globalThis.crypto = { randomUUID: () => 'uuid-123' };
-    assert.equal(C.uid(), 'uuid-123');
-  } finally {
-    globalThis.crypto = original;
-  }
+  assert.equal(C.uid(1, 0.1, () => 'uuid-123'), 'uuid-123');
+  assert.ok(typeof C.uid() === 'string');
 });
 
 test('todayISO() formats local dates as YYYY-MM-DD', () => {
