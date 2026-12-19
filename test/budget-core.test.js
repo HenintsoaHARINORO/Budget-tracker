@@ -1,0 +1,260 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const C = require('../budget-core.js');
+
+const entry = (overrides) => Object.assign({
+  id: 'e1',
+  type: 'topup',
+  amount: 10,
+  note: '',
+  date: '2026-12-19',
+  createdAt: 1
+}, overrides);
+
+const storageWith = (raw) => ({
+  getItem() { return raw; },
+  setItem() {}
+});
+
+test('defaultState() returns an empty local-only state with the default rate', () => {
+  const s = C.defaultState();
+  assert.deepEqual(s, { rate: 100, entries: [], reportedDates: [] });
+  assert.notEqual(s.entries, C.defaultState().entries, 'fresh array each call');
+});
+
+test('normalizeRate() accepts valid rates and falls back for invalid ones', () => {
+  assert.equal(C.normalizeRate(0), 0);
+  assert.equal(C.normalizeRate(100), 100);
+  assert.equal(C.normalizeRate('250.5'), 250.5);
+  assert.equal(C.normalizeRate(-1), 100);
+  assert.equal(C.normalizeRate('abc'), 100);
+  assert.equal(C.normalizeRate(undefined), 100);
+  assert.equal(C.normalizeRate(Infinity), 100);
+});
+
+test('isValidEntry() validates every required field and allowed type', () => {
+  assert.equal(C.isValidEntry(entry()), true);
+  for (const type of C.VALID_TYPES) {
+    assert.equal(C.isValidEntry(entry({ type })), true, type);
+  }
+  assert.equal(C.isValidEntry(null), false);
+  assert.equal(C.isValidEntry({}), false);
+  assert.equal(C.isValidEntry(entry({ id: undefined })), false);
+  assert.equal(C.isValidEntry(entry({ id: 1 })), false);
+  assert.equal(C.isValidEntry(entry({ type: 'refund' })), false);
+  assert.equal(C.isValidEntry(entry({ amount: -1 })), false);
+  assert.equal(C.isValidEntry(entry({ amount: NaN })), false);
+  assert.equal(C.isValidEntry(entry({ amount: '10' })), false);
+  assert.equal(C.isValidEntry(entry({ date: undefined })), false);
+  assert.equal(C.isValidEntry(entry({ note: undefined })), false);
+});
+
+test('loadState() returns defaults for empty/corrupt storage', () => {
+  assert.deepEqual(C.loadState(storageWith(null)), C.defaultState());
+  assert.deepEqual(C.loadState(storageWith('')), C.defaultState());
+  assert.deepEqual(C.loadState(storageWith('not json')), C.defaultState());
+  assert.deepEqual(C.loadState(storageWith('null')), C.defaultState());
+  assert.deepEqual(C.loadState({ getItem() { throw new Error('blocked'); } }), C.defaultState());
+});
+
+test('loadState() reads rate and filters invalid entries', () => {
+  const raw = JSON.stringify({
+    rate: '200',
+    entries: [entry(), entry({ id: 'bad', amount: -5 }), null, 'x']
+  });
+  const loaded = C.loadState(storageWith(raw));
+  assert.equal(loaded.rate, 200);
+  assert.deepEqual(loaded.entries, [entry()]);
+  assert.deepEqual(loaded.reportedDates, []);
+});
+
+test('loadState() defaults entries when the field is not an array', () => {
+  const loaded = C.loadState(storageWith(JSON.stringify({ rate: 50, entries: {} })));
+  assert.deepEqual(loaded, { rate: 50, entries: [], reportedDates: [] });
+});
+
+test('loadState() keeps valid reported daily dates', () => {
+  const loaded = C.loadState(storageWith(JSON.stringify({
+    rate: 100, entries: [], reportedDates: ['2026-12-18', 5, null, '2026-12-19']
+  })));
+  assert.deepEqual(loaded.reportedDates, ['2026-12-18', '2026-12-19']);
+});
+
+test('saveState() writes the exact JSON state under the storage key', () => {
+  let written;
+  const storage = { setItem(k, v) { written = { k, v }; } };
+  const state = { rate: 123, entries: [entry()] };
+  C.saveState(storage, state);
+  assert.equal(written.k, C.STORAGE_KEY);
+  assert.deepEqual(JSON.parse(written.v), state);
+});
+
+test('uid() returns a unique id, using crypto.randomUUID when available', () => {
+  const original = globalThis.crypto;
+  const a = C.uid(1, 0.123456789);
+  const b = C.uid(1, 0.987654321);
+  assert.match(a, /^e_/);
+  assert.notEqual(a, b);
+
+  globalThis.crypto = { randomUUID: () => 'uuid-123' };
+  try {
+    assert.equal(C.uid(), 'uuid-123');
+  } finally {
+    globalThis.crypto = original;
+  }
+});
+
+test('todayISO() formats local dates as YYYY-MM-DD', () => {
+  assert.equal(C.todayISO(new Date(2026, 0, 5, 23, 59)), '2026-01-05');
+  assert.equal(C.todayISO(new Date(2026, 11, 19, 0, 1)), '2026-12-19');
+  assert.match(C.todayISO(), /^\d{4}-\d{2}-\d{2}$/);
+});
+
+test('parseAmount() rounds to cents and returns NaN for non-numbers', () => {
+  assert.equal(C.parseAmount('10'), 10);
+  assert.equal(C.parseAmount('10.126'), 10.13);
+  assert.equal(C.parseAmount(10.005), 10.01);
+  assert.equal(C.parseAmount(''), 0);
+  assert.ok(Number.isNaN(C.parseAmount('abc')));
+  assert.ok(Number.isNaN(C.parseAmount(Infinity)));
+});
+
+test('formatNumber() formats integers and cents with grouped digits', () => {
+  assert.equal(C.formatNumber(1000), '1,000');
+  assert.equal(C.formatNumber(1234.5), '1,234.5');
+  assert.equal(C.formatNumber(1234.567), '1,234.57');
+  assert.equal(C.formatNumber(-5), '5', 'sign handled by callers');
+  assert.equal(C.formatNumber(NaN), '0');
+});
+
+test('formatMur() renders a MUR string with sign handled outside', () => {
+  assert.equal(C.formatMur(0), '0 MUR');
+  assert.equal(C.formatMur(1500), '1,500 MUR');
+  assert.equal(C.formatMur(12.34), '12.34 MUR');
+  assert.ok(Number.isNaN(C.parseAmount('x')) && C.formatMur(NaN) === '0 MUR');
+});
+
+test('formatAr() multiplies MUR by the configured rate', () => {
+  assert.equal(C.formatAr(1, 100), '100 Ar');
+  assert.equal(C.formatAr(50, 100), '5,000 Ar');
+  assert.equal(C.formatAr(2.5, 100), '250 Ar');
+  assert.equal(C.formatAr(10, 0), '0 Ar');
+  assert.equal(C.formatAr(10, undefined), '0 Ar');
+  assert.equal(C.formatAr(10, 12.5), '125 Ar');
+});
+
+test('formatRateNumber() shows the rate without a currency symbol', () => {
+  assert.equal(C.formatRateNumber(100), '100');
+  assert.equal(C.formatRateNumber(12.5), '12.5');
+  assert.equal(C.formatRateNumber('1000'), '1,000');
+  assert.equal(C.formatRateNumber('bad'), '100');
+});
+
+test('formatDate() parses ISO dates and falls back on junk', () => {
+  assert.equal(C.formatDate('2026-12-19'), '19 Dec 2026');
+  assert.equal(C.formatDate('2026-12-19', 'en-US'), 'Dec 19, 2026');
+  assert.equal(C.formatDate(''), '');
+  assert.equal(C.formatDate('junk'), 'junk');
+  assert.equal(C.formatDate('2026-13-01'), '2026-13-01');
+});
+
+test('escapeHtml() neutralises user-entered notes', () => {
+  assert.equal(C.escapeHtml('a<b>&"\'z'), 'a&lt;b&gt;&amp;&quot;&#39;z');
+  assert.equal(C.escapeHtml('<img src=x onerror=alert(1)>'), '&lt;img src=x onerror=alert(1)&gt;');
+  assert.equal(C.escapeHtml(123), '123');
+});
+
+test('computeTotals() derives pot, savings and spent-today correctly', () => {
+  const entries = [
+    entry({ id: '1', type: 'topup', amount: 100 }),
+    entry({ id: '2', type: 'expense', amount: 20, date: '2026-12-19' }),
+    entry({ id: '3', type: 'expense', amount: 5, date: '2026-12-18' }),
+    entry({ id: '4', type: 'to_savings', amount: 30 }),
+    entry({ id: '5', type: 'from_savings', amount: 10 })
+  ];
+  const t = C.computeTotals(entries, '2026-12-19');
+  assert.deepEqual(t, {
+    topups: 100,
+    expenses: 25,
+    toSavings: 30,
+    fromSavings: 10,
+    spentToday: 20,
+    pot: 55,   // 100 - 25 - 30 + 10
+    savings: 20 // 30 - 10
+  });
+});
+
+test('computeTotals() handles an empty list', () => {
+  assert.deepEqual(C.computeTotals([], '2026-12-19'), {
+    topups: 0, expenses: 0, toSavings: 0, fromSavings: 0,
+    spentToday: 0, pot: 0, savings: 0
+  });
+});
+
+test('typeLabel() maps each internal type to a human label', () => {
+  assert.equal(C.typeLabel('expense'), 'Expense');
+  assert.equal(C.typeLabel('topup'), 'Top up');
+  assert.equal(C.typeLabel('to_savings'), 'To savings');
+  assert.equal(C.typeLabel('from_savings'), 'From savings');
+  assert.equal(C.typeLabel('unknown'), 'Entry');
+});
+
+test('amountPrefix() uses minus for money leaving a pot', () => {
+  assert.equal(C.amountPrefix('expense'), '− ');
+  assert.equal(C.amountPrefix('to_savings'), '− ');
+  assert.equal(C.amountPrefix('topup'), '+ ');
+  assert.equal(C.amountPrefix('from_savings'), '+ ');
+});
+
+test('sortEntries() orders by date then createdAt, newest first', () => {
+  const input = [
+    entry({ id: 'a', date: '2026-12-17', createdAt: 5 }),
+    entry({ id: 'b', date: '2026-12-19', createdAt: 1 }),
+    entry({ id: 'c', date: '2026-12-19', createdAt: 3 })
+  ];
+  assert.deepEqual(C.sortEntries(input).map((e) => e.id), ['c', 'b', 'a']);
+  assert.deepEqual(input.map((e) => e.id), ['a', 'b', 'c'], 'does not mutate input');
+});
+
+test('entryTitle() uses the note or falls back to the type label', () => {
+  assert.equal(C.entryTitle(entry({ note: '  Lunch  ' })), 'Lunch');
+  assert.equal(C.entryTitle(entry({ note: '  ' })), 'Top up');
+  assert.equal(C.entryTitle(entry({ note: '' })), 'Top up');
+});
+
+test('entryMeta() includes the type only for custom notes', () => {
+  assert.equal(C.entryMeta(entry({ type: 'expense', note: 'Lunch', date: '2026-12-19' })), 'Expense · 19 Dec 2026');
+  assert.equal(C.entryMeta(entry({ note: '', date: '2026-12-19' })), '19 Dec 2026');
+});
+
+test('latestPastDateWithEntries() finds the most recent day needing a report', () => {
+  const entries = [
+    entry({ date: '2026-12-19' }),
+    entry({ date: '2026-12-17' }),
+    entry({ date: '2026-12-18' })
+  ];
+  assert.equal(C.latestPastDateWithEntries(entries, '2026-12-19'), '2026-12-18');
+  assert.equal(C.latestPastDateWithEntries([entry({ date: '2026-12-19' })], '2026-12-19'), null);
+  assert.equal(C.latestPastDateWithEntries([], '2026-12-19'), null);
+});
+
+test('markReportedState() records a date once', () => {
+  const state = C.defaultState();
+  C.markReportedState(state, '2026-12-18');
+  C.markReportedState(state, '2026-12-18');
+  assert.deepEqual(state.reportedDates, ['2026-12-18']);
+  assert.equal(C.markReportedState(state, null), state);
+});
+
+test('makeEntry() builds a complete entry with injectable id/time', () => {
+  const e = C.makeEntry('expense', 12.5, 'Taxi', '2026-12-19', 'fixed-id', 42);
+  assert.deepEqual(e, {
+    id: 'fixed-id', type: 'expense', amount: 12.5, note: 'Taxi', date: '2026-12-19', createdAt: 42
+  });
+  const auto = C.makeEntry('topup', 5, '', '2026-12-19');
+  assert.ok(auto.id);
+  assert.equal(typeof auto.createdAt, 'number');
+  assert.equal(auto.note, '');
+});

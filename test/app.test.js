@@ -1,0 +1,352 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const C = require('../budget-core.js');
+const { makeAppHarness } = require('./fake-dom.js');
+
+const h = (raw) => makeAppHarness(C, raw);
+
+function yesterdayISO() {
+  const d = new Date();
+  d.setDate(d.getDate() - 1);
+  return C.todayISO(d);
+}
+
+test('render() paints totals from stored state using the configured rate', () => {
+  const app = h({
+    'budget.offline.v1': JSON.stringify({
+      rate: 50,
+      entries: [{
+        id: 'seed', type: 'topup', amount: 20, note: '', date: C.todayISO(), createdAt: 1
+      }]
+    })
+  });
+  assert.equal(app.el('leftMur').textContent, '20 MUR');
+  assert.equal(app.el('leftAr').textContent, '1,000 Ar');
+  assert.equal(app.el('todayMur').textContent, '0 MUR');
+  assert.equal(app.el('savingsMur').textContent, '0 MUR');
+  assert.equal(app.el('rateLabel').textContent, '1 MUR = 50 Ar');
+  assert.equal(app.el('entryCount').textContent, '1 entry');
+});
+
+test('render() can be called again after state changes', () => {
+  const app = h();
+  app.addEntry('topup', 10, 'Cash', C.todayISO());
+  app.api.render();
+  assert.equal(app.el('leftMur').textContent, '10 MUR');
+});
+
+test('renderEntries() shows an empty state when there are no entries', () => {
+  const app = h();
+  assert.match(app.el('entryList').innerHTML, /No activity yet/);
+  assert.equal(app.el('entryCount').textContent, '0 entries');
+});
+
+test('renderEntries() lists entries newest-first and escapes user notes', () => {
+  const app = h();
+  app.addEntry('topup', 10, '<script>alert(1)</script>', '2026-12-18');
+  app.addEntry('expense', 3, 'Lunch', C.todayISO());
+  const html = app.el('entryList').innerHTML;
+  assert.match(html, /Lunch/);
+  assert.match(html, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
+  assert.doesNotMatch(html, /<script>/);
+  assert.ok(html.indexOf('Lunch') < html.indexOf('&lt;script&gt;'), 'today sorts first');
+  assert.equal(app.el('entryCount').textContent, '2 entries');
+});
+
+test('openDialog() uses showModal and closeDialog() closes', () => {
+  const app = h();
+  const dialog = app.el('entryDialog');
+  app.api.openDialog(dialog);
+  assert.equal(dialog.open, true);
+  assert.equal(dialog.modalCalls, 1);
+  app.api.closeDialog(dialog);
+  assert.equal(dialog.open, false);
+  assert.equal(dialog.closeCalls, 1);
+});
+
+test('wireBackdropClose() closes only on a backdrop click', () => {
+  const app = h();
+  const dialog = app.el('freshDialogForBackdropTest');
+  let closed = 0;
+  dialog.close = () => { closed += 1; dialog.open = false; };
+  app.api.wireBackdropClose(dialog);
+
+  dialog.dispatch('click', { target: { notTheDialog: true } });
+  assert.equal(closed, 0);
+  dialog.dispatch('click', { target: dialog });
+  assert.equal(closed, 1);
+});
+
+test('openEntryDialog() prepares both expense and top-up modes', () => {
+  const app = h();
+  app.el('entryAmount').value = '99';
+  app.el('entryNote').value = 'old';
+
+  app.api.openEntryDialog('expense');
+  assert.equal(app.el('entryDialogTitle').textContent, 'Add expense');
+  assert.equal(app.el('entryNote').placeholder, 'e.g. Lunch');
+  assert.equal(app.el('entryAmount').value, '');
+  assert.equal(app.el('entryNote').value, '');
+  assert.equal(app.el('entryDate').value, C.todayISO());
+  assert.equal(app.el('entryError').textContent, '');
+  assert.equal(app.el('entryArPreview').textContent, '= 0 Ar');
+  assert.equal(app.el('entryDialog').open, true);
+  assert.equal(app.el('entryAmount').focused, true);
+
+  app.api.openEntryDialog('topup');
+  assert.equal(app.el('entryDialogTitle').textContent, 'Add top up');
+  assert.equal(app.el('entryNote').placeholder, 'e.g. Salary, gift, refund');
+});
+
+test('updateEntryPreview() converts the entered MUR amount', () => {
+  const app = h();
+  app.el('entryAmount').value = '25';
+  app.input('entryAmount');
+  assert.equal(app.el('entryArPreview').textContent, '= 2,500 Ar');
+
+  app.el('entryAmount').value = 'abc';
+  app.input('entryAmount');
+  assert.equal(app.el('entryArPreview').textContent, '= 0 Ar');
+});
+
+test('openTransferDialog() resets, defaults direction to Pot -> Savings, and focuses', () => {
+  const app = h();
+  app.el('transferAmount').value = '50';
+  app.el('transferNote').value = 'old';
+  app.el('transferDialog').open = false;
+
+  app.api.openTransferDialog();
+  assert.equal(app.el('transferAmount').value, '');
+  assert.equal(app.el('transferNote').value, '');
+  assert.equal(app.radios.to.checked, true);
+  assert.equal(app.radios.from.checked, false);
+  assert.equal(app.el('transferArPreview').textContent, '= 0 Ar');
+  assert.equal(app.el('transferDialog').open, true);
+  assert.equal(app.el('transferAmount').focused, true);
+});
+
+test('updateTransferPreview() converts the transfer amount', () => {
+  const app = h();
+  app.el('transferAmount').value = '3.5';
+  app.input('transferAmount');
+  assert.equal(app.el('transferArPreview').textContent, '= 350 Ar');
+});
+
+test('openSettingsDialog() loads the current rate and selects it', () => {
+  const app = h({
+    'budget.offline.v1': JSON.stringify({ rate: 250, entries: [] })
+  });
+  app.api.openSettingsDialog();
+  assert.equal(app.el('rateInput').value, '250');
+  assert.equal(app.el('settingsDialog').open, true);
+  assert.equal(app.el('rateInput').focused, true);
+  assert.equal(app.el('rateInput').selected, true);
+  assert.equal(app.el('settingsError').textContent, '');
+});
+
+test('registerServiceWorker() registers ./sw.js on load over localhost', async () => {
+  const app = h();
+  app.api.registerServiceWorker();
+  const listeners = app.winListeners.load || [];
+  assert.ok(listeners.length >= 2, 'one registration from init, one from the explicit call');
+  listeners.forEach((fn) => fn());
+  await Promise.resolve();
+  assert.ok(app.swRegistrations.includes('./sw.js'));
+});
+
+test('api.saveState() persists current state under the storage key', () => {
+  const app = h();
+  app.addEntry('topup', 7, '', C.todayISO());
+  app.api.saveState();
+  const stored = JSON.parse(app.storage.getItem('budget.offline.v1'));
+  assert.equal(stored.entries.length, 1);
+  assert.equal(stored.entries[0].amount, 7);
+});
+
+test('api.computeTotals() reflects the live state', () => {
+  const app = h();
+  app.addEntry('topup', 100, '', C.todayISO());
+  app.addEntry('expense', 40, '', C.todayISO());
+  const t = app.api.computeTotals();
+  assert.equal(t.pot, 60);
+  assert.equal(t.spentToday, 40);
+});
+
+test('api.formatAr() uses the live rate', () => {
+  const app = h();
+  app.el('rateInput').value = '300';
+  app.submit(app.el('settingsForm'));
+  assert.equal(app.api.formatAr(2), '600 Ar');
+});
+
+test('entry submit: top up increases what is left, expense decreases it', () => {
+  const app = h();
+  app.addEntry('topup', 100, 'Salary', C.todayISO());
+  assert.equal(app.el('leftMur').textContent, '100 MUR');
+  assert.equal(app.el('todayMur').textContent, '0 MUR');
+
+  app.addEntry('expense', 30, 'Lunch', C.todayISO());
+  assert.equal(app.el('leftMur').textContent, '70 MUR');
+  assert.equal(app.el('todayMur').textContent, '30 MUR');
+  assert.equal(app.el('todayAr').textContent, '3,000 Ar');
+});
+
+test('entry submit: rejects zero, negative and missing dates without changing state', () => {
+  const app = h();
+  app.api.openEntryDialog('expense');
+
+  app.el('entryAmount').value = '0';
+  app.el('entryDate').value = C.todayISO();
+  app.submit(app.el('entryForm'));
+  assert.equal(app.el('entryError').textContent, 'Enter an amount greater than 0.');
+  assert.equal(app.api.state.entries.length, 0);
+
+  app.el('entryAmount').value = '-5';
+  app.submit(app.el('entryForm'));
+  assert.equal(app.el('entryError').textContent, 'Enter an amount greater than 0.');
+
+  app.el('entryAmount').value = '5';
+  app.el('entryDate').value = '';
+  app.submit(app.el('entryForm'));
+  assert.equal(app.el('entryError').textContent, 'Choose a date.');
+  assert.equal(app.api.state.entries.length, 0);
+});
+
+test('transfer submit: moves money both ways and blocks over-transfers', () => {
+  const app = h();
+  app.addEntry('topup', 100, '', C.todayISO());
+
+  app.api.openTransferDialog();
+  app.el('transferAmount').value = '40';
+  app.submit(app.el('transferForm'));
+  assert.equal(app.el('leftMur').textContent, '60 MUR');
+  assert.equal(app.el('savingsMur').textContent, '40 MUR');
+
+  app.api.openTransferDialog();
+  app.setDirection('from_savings');
+  app.el('transferAmount').value = '15';
+  app.submit(app.el('transferForm'));
+  assert.equal(app.el('leftMur').textContent, '75 MUR');
+  assert.equal(app.el('savingsMur').textContent, '25 MUR');
+
+  app.api.openTransferDialog();
+  app.el('transferAmount').value = '10000';
+  app.submit(app.el('transferForm'));
+  assert.equal(app.el('transferError').textContent, 'Not enough in your pot for this transfer.');
+
+  app.setDirection('from_savings');
+  app.el('transferAmount').value = '10000';
+  app.submit(app.el('transferForm'));
+  assert.equal(app.el('transferError').textContent, 'Not enough in savings for this transfer.');
+  assert.equal(app.el('leftMur').textContent, '75 MUR');
+  assert.equal(app.el('savingsMur').textContent, '25 MUR');
+});
+
+test('transfer submit: rejects zero/negative amounts', () => {
+  const app = h();
+  app.api.openTransferDialog();
+  app.el('transferAmount').value = '0';
+  app.submit(app.el('transferForm'));
+  assert.equal(app.el('transferError').textContent, 'Enter an amount greater than 0.');
+  assert.equal(app.api.state.entries.length, 0);
+});
+
+test('settings submit: updates the rate and all displayed conversions', () => {
+  const app = h();
+  app.addEntry('topup', 10, '', C.todayISO());
+  app.el('rateInput').value = '200';
+  app.submit(app.el('settingsForm'));
+
+  assert.equal(app.el('leftAr').textContent, '2,000 Ar');
+  assert.equal(app.el('rateLabel').textContent, '1 MUR = 200 Ar');
+  assert.equal(app.el('settingsDialog').open, false);
+  assert.equal(JSON.parse(app.storage.getItem('budget.offline.v1')).rate, 200);
+});
+
+test('settings submit: rejects invalid rates', () => {
+  const app = h();
+  app.api.openSettingsDialog();
+  app.el('rateInput').value = '-10';
+  app.submit(app.el('settingsForm'));
+  assert.equal(app.el('settingsError').textContent, 'Enter a valid rate (0 or more).');
+  assert.equal(app.api.state.rate, 100);
+});
+
+test('export buttons download an all-time Excel and PDF statement', () => {
+  const app = h();
+  app.addEntry('topup', 100, 'Salary', C.todayISO());
+  app.addEntry('expense', 30, 'Lunch', C.todayISO());
+
+  app.click('exportXlsxBtn');
+  app.click('exportPdfBtn');
+
+  assert.equal(app.downloads.length, 2);
+  assert.equal(app.downloads[0].download, 'budget-statement-' + C.todayISO() + '.xlsx');
+  assert.equal(app.downloads[0].href, 'blob:fake');
+  assert.match(app.downloads[0].download, /\.xlsx$/);
+  assert.match(app.downloads[1].download, /\.pdf$/);
+  assert.equal(app.downloads[0].clicks, 1);
+  assert.equal(app.downloads[0].removed, true);
+});
+
+test('autoDailyReport() generates and downloads both files for the last unreported day once', () => {
+  const day = yesterdayISO();
+  const app = h({
+    'budget.offline.v1': JSON.stringify({
+      rate: 100,
+      entries: [{
+        id: 'daily', type: 'expense', amount: 12, note: 'Taxi', date: day, createdAt: 1
+      }],
+      reportedDates: []
+    })
+  });
+
+  assert.equal(app.downloads.length, 2, 'automatically downloaded on app load');
+  assert.equal(app.downloads[0].download, `budget-statement-${day}.xlsx`);
+  assert.equal(app.downloads[1].download, `budget-statement-${day}.pdf`);
+  assert.deepEqual(app.api.state.reportedDates, [day]);
+  assert.match(app.el('reportStatus').textContent, new RegExp(day));
+
+  const before = app.downloads.length;
+  app.api.autoDailyReport();
+  assert.equal(app.downloads.length, before, 'no duplicate download on reopen');
+});
+
+test('autoDailyReport() skips a day already reported', () => {
+  const day = yesterdayISO();
+  const app = h({
+    'budget.offline.v1': JSON.stringify({
+      rate: 100,
+      entries: [{
+        id: 'daily', type: 'topup', amount: 12, note: '', date: day, createdAt: 1
+      }],
+      reportedDates: [day]
+    })
+  });
+  assert.equal(app.downloads.length, 0);
+  assert.equal(app.el('reportStatus').textContent, `Last daily report: ${day}`);
+});
+
+test('entryList delete: removes an entry after confirmation', () => {
+  const app = h();
+  app.addEntry('topup', 50, 'Cash', C.todayISO());
+  const id = app.api.state.entries[0].id;
+
+  app.deleteEntryById(id);
+  assert.equal(app.api.state.entries.length, 0);
+  assert.equal(app.el('leftMur').textContent, '0 MUR');
+  assert.match(app.confirms[0], /Delete "Cash" \(50 MUR\)/);
+});
+
+test('entryList delete: keeps the entry when confirmation is declined', () => {
+  const app = h();
+  app.addEntry('topup', 50, 'Cash', C.todayISO());
+  const id = app.api.state.entries[0].id;
+  app.win.confirmResult = false;
+
+  app.deleteEntryById(id);
+  assert.equal(app.api.state.entries.length, 1);
+  assert.equal(app.el('leftMur').textContent, '50 MUR');
+});

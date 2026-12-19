@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#1f6f5c">
+  <meta name="description" content="Simple offline budget manager. Track what's left, what you spent today, and savings.">
+  <title>Budget</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon.svg">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div>
+        <p class="eyebrow">Offline budget</p>
+        <h1>My Budget</h1>
+      </div>
+      <button class="icon-btn" id="settingsBtn" aria-label="Open settings" title="Settings">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="3"></circle>
+          <path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1.04 1.55V21a2 2 0 0 1-4 0v-.09a1.7 1.7 0 0 0-1.11-1.55 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.55-1.04H3a2 2 0 0 1 0-4h.09A1.7 1.7 0 0 0 4.64 8.9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-1.55V3a2 2 0 0 1 4 0v.09a1.7 1.7 0 0 0 1 1.55 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.4 9a1.7 1.7 0 0 0 1.55 1.04H21a2 2 0 0 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1z"></path>
+        </svg>
+      </button>
+    </header>
+
+    <main>
+      <section class="cards" aria-label="Summary">
+        <article class="card card-main">
+          <p class="card-label">What's left</p>
+          <p class="card-value" id="leftMur">0 MUR</p>
+          <p class="card-sub" id="leftAr">0 Ar</p>
+          <p class="card-hint">In your pot (all time)</p>
+        </article>
+
+        <div class="card-row">
+          <article class="card">
+            <p class="card-label">Spent today</p>
+            <p class="card-value small" id="todayMur">0 MUR</p>
+            <p class="card-sub" id="todayAr">0 Ar</p>
+          </article>
+          <article class="card">
+            <p class="card-label">Savings</p>
+            <p class="card-value small" id="savingsMur">0 MUR</p>
+            <p class="card-sub" id="savingsAr">0 Ar</p>
+          </article>
+        </div>
+      </section>
+
+      <section class="actions" aria-label="Actions">
+        <button class="action-btn primary" id="addExpenseBtn">
+          <span class="action-icon">−</span>
+          <span>Add expense</span>
+        </button>
+        <button class="action-btn" id="addTopupBtn">
+          <span class="action-icon">+</span>
+          <span>Top up</span>
+        </button>
+        <button class="action-btn" id="transferBtn">
+          <span class="action-icon">⇄</span>
+          <span>Savings</span>
+        </button>
+      </section>
+
+      <section class="reports" aria-label="Reports">
+        <div class="section-head">
+          <h2>Statements</h2>
+          <p class="muted" id="reportStatus">No daily report generated yet</p>
+        </div>
+        <div class="report-actions">
+          <button class="action-btn" id="exportXlsxBtn">
+            <span class="action-icon">▦</span>
+            <span>Excel</span>
+          </button>
+          <button class="action-btn" id="exportPdfBtn">
+            <span class="action-icon">▤</span>
+            <span>PDF</span>
+          </button>
+        </div>
+        <p class="report-hint">Daily statements download automatically when you open the app on a new day. If your browser blocks it, use these buttons.</p>
+      </section>
+
+      <section class="history" aria-label="Recent activity">
+        <div class="section-head">
+          <h2>Recent activity</h2>
+          <p class="muted" id="entryCount">0 entries</p>
+        </div>
+        <ul class="entry-list" id="entryList">
+          <li class="empty" id="emptyState">
+            <p class="empty-title">No activity yet</p>
+            <p class="muted">Add a top up or an expense to get started.</p>
+          </li>
+        </ul>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <p>Saved locally on this device. <span id="rateLabel">1 MUR = 100 Ar</span></p>
+    </footer>
+  </div>
+
+  <!-- Expense / Top up dialog -->
+  <dialog class="dialog" id="entryDialog">
+    <form method="dialog" class="dialog-form" id="entryForm">
+      <div class="dialog-head">
+        <h2 id="entryDialogTitle">Add expense</h2>
+        <button type="button" class="icon-btn close-btn" id="closeEntryDialog" aria-label="Close">✕</button>
+      </div>
+      <div class="dialog-body">
+        <label class="field">
+          <span>Amount (MUR)</span>
+          <input type="number" id="entryAmount" min="0" step="0.01" inputmode="decimal" placeholder="0" required>
+          <span class="field-hint" id="entryArPreview">= 0 Ar</span>
+        </label>
+        <label class="field">
+          <span>Note <span class="muted">(optional)</span></span>
+          <input type="text" id="entryNote" maxlength="80" placeholder="e.g. Lunch">
+        </label>
+        <label class="field">
+          <span>Date</span>
+          <input type="date" id="entryDate" required>
+        </label>
+        <p class="form-error" id="entryError" role="status" aria-live="polite"></p>
+      </div>
+      <div class="dialog-actions">
+        <button type="button" class="btn secondary" id="cancelEntry">Cancel</button>
+        <button type="submit" class="btn primary" id="saveEntry">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Transfer dialog -->
+  <dialog class="dialog" id="transferDialog">
+    <form method="dialog" class="dialog-form" id="transferForm">
+      <div class="dialog-head">
+        <h2>Move money</h2>
+        <button type="button" class="icon-btn close-btn" id="closeTransferDialog" aria-label="Close">✕</button>
+      </div>
+      <div class="dialog-body">
+        <div class="field">
+          <span>Direction</span>
+          <div class="segmented" role="radiogroup" aria-label="Transfer direction">
+            <label class="segmented-option">
+              <input type="radio" name="transferDirection" value="to_savings" checked>
+              <span>Pot → Savings</span>
+            </label>
+            <label class="segmented-option">
+              <input type="radio" name="transferDirection" value="from_savings">
+              <span>Savings → Pot</span>
+            </label>
+          </div>
+        </div>
+        <label class="field">
+          <span>Amount (MUR)</span>
+          <input type="number" id="transferAmount" min="0" step="0.01" inputmode="decimal" placeholder="0" required>
+          <span class="field-hint" id="transferArPreview">= 0 Ar</span>
+        </label>
+        <label class="field">
+          <span>Note <span class="muted">(optional)</span></span>
+          <input type="text" id="transferNote" maxlength="80" placeholder="e.g. Set aside">
+        </label>
+        <p class="form-error" id="transferError" role="status" aria-live="polite"></p>
+      </div>
+      <div class="dialog-actions">
+        <button type="button" class="btn secondary" id="cancelTransfer">Cancel</button>
+        <button type="submit" class="btn primary">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Settings dialog -->
+  <dialog class="dialog" id="settingsDialog">
+    <form method="dialog" class="dialog-form" id="settingsForm">
+      <div class="dialog-head">
+        <h2>Settings</h2>
+        <button type="button" class="icon-btn close-btn" id="closeSettingsDialog" aria-label="Close">✕</button>
+      </div>
+      <div class="dialog-body">
+        <label class="field">
+          <span>Conversion rate</span>
+          <div class="rate-row">
+            <span class="rate-fixed">1 MUR =</span>
+            <input type="number" id="rateInput" min="0" step="0.01" inputmode="decimal" required>
+            <span class="rate-fixed">Ar</span>
+          </div>
+          <span class="field-hint">Used to show the Ariary equivalent below MUR amounts.</span>
+        </label>
+        <div class="settings-note">
+          <p><strong>Local only.</strong> Your data stays on this device in this browser. Clearing browser data will erase it.</p>
+        </div>
+        <p class="form-error" id="settingsError" role="status" aria-live="polite"></p>
+      </div>
+      <div class="dialog-actions">
+        <button type="button" class="btn secondary" id="cancelSettings">Cancel</button>
+        <button type="submit" class="btn primary">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="budget-core.js"></script>
+  <script src="export.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
