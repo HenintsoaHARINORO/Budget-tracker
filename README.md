@@ -61,6 +61,24 @@ npm run test:coverage
 
 GitHub Actions runs `npm test` on every push and pull request to `main`. See `.github/workflows/ci.yml`.
 
+## CD (Netlify)
+
+Every push to `main` runs the tests, builds `dist/`, and deploys it to Netlify. See `.github/workflows/cd.yml`.
+
+One-time setup:
+
+1. In Netlify, create a site (**Add new site → Deploy manually**) — you can drop the `dist/` folder to create it.
+2. Get a **personal access token**: Netlify → *User settings → Applications → Personal access tokens → New access token*.
+3. Get the **Site ID**: your site → *Site settings → General → Site details*.
+4. In GitHub: repo → *Settings → Secrets and variables → Actions → New repository secret*:
+   - `NETLIFY_AUTH_TOKEN` = the token
+   - `NETLIFY_SITE_ID` = the site ID
+5. Push to `main`. The workflow deploys automatically; before the secrets are set it safely skips the deploy.
+
+Your live URL will be `https://<site-name>.netlify.app`. Open it once while online, then "Add to Home Screen" — the service worker makes it work offline afterward.
+
+To build locally: `npm run build` (outputs `dist/`). To preview locally: `npm run serve`.
+
 ## Files
 
 - `index.html` — app UI
@@ -72,3 +90,6 @@ GitHub Actions runs `npm test` on every push and pull request to `main`. See `.g
 - `manifest.webmanifest` — PWA manifest
 - `icon.svg` — app icon
 - `test/` — automated tests + tiny DOM fakes
+- `scripts/build.js` — copies app files into `dist/` for deployment
+- `.github/workflows/` — CI (tests) and CD (Netlify deploy)
+- `netlify.toml` — Netlify build command, publish dir, cache/security headers
