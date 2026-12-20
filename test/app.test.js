@@ -265,6 +265,45 @@ test('settings submit: updates the rate and all displayed conversions', () => {
   assert.equal(JSON.parse(app.storage.getItem('budget.offline.v1')).rate, 200);
 });
 
+test('settings submit: changes both currency labels everywhere', () => {
+  const app = h({
+    'budget.offline.v1': JSON.stringify({
+      rate: 280, entries: [{
+        id: 'seed', type: 'topup', amount: 10, note: '', date: C.todayISO(), createdAt: 1
+      }]
+    })
+  });
+  app.api.openSettingsDialog();
+  app.el('mainCurrencyInput').value = ' USD ';
+  app.el('altCurrencyInput').value = 'FMG';
+  app.el('rateInput').value = '300';
+  app.submit(app.el('settingsForm'));
+
+  assert.equal(app.api.state.mainCurrency, 'USD');
+  assert.equal(app.api.state.altCurrency, 'FMG');
+  assert.equal(app.el('leftMur').textContent, '10 USD');
+  assert.equal(app.el('leftAr').textContent, '3,000 FMG');
+  assert.equal(app.el('rateLabel').textContent, '1 USD = 300 FMG');
+  assert.equal(app.el('entryAmountLabel').textContent, 'Amount (USD)');
+  assert.equal(app.el('transferAmountLabel').textContent, 'Amount (USD)');
+  assert.equal(app.el('rateFromLabel').textContent, 'USD');
+  assert.equal(app.el('rateToLabel').textContent, 'FMG');
+  assert.equal(app.el('entryArPreview').textContent, '= 0 FMG');
+
+  const saved = JSON.parse(app.storage.getItem('budget.offline.v1'));
+  assert.equal(saved.mainCurrency, 'USD');
+  assert.equal(saved.altCurrency, 'FMG');
+
+  app.api.openEntryDialog('expense');
+  app.el('entryAmount').value = '2';
+  app.el('entryAmount').dispatch('input');
+  assert.equal(app.el('entryArPreview').textContent, '= 600 FMG');
+
+  const statement = app.api.exportStatement('xlsx');
+  assert.equal(statement.mainCurrency, 'USD');
+  assert.equal(statement.altCurrency, 'FMG');
+});
+
 test('settings submit: rejects invalid rates', () => {
   const app = h();
   app.api.openSettingsDialog();
@@ -349,4 +388,65 @@ test('entryList delete: keeps the entry when confirmation is declined', () => {
   app.deleteEntryById(id);
   assert.equal(app.api.state.entries.length, 1);
   assert.equal(app.el('leftMur').textContent, '50 MUR');
+});
+
+test('renderSpendAlert() shows average and hides alert when below 60%', () => {
+  const app = h({
+    'budget.offline.v1': JSON.stringify({
+      rate: 100,
+      entries: [
+        { id: 'p1', type: 'expense', amount: 100, note: '', date: '2026-12-18', createdAt: 1 },
+        { id: 't1', type: 'expense', amount: 50, note: '', date: C.todayISO(), createdAt: 2 }
+      ]
+    })
+  });
+  assert.equal(app.el('todayAvgHint').textContent, 'Average daily spending: 100 MUR');
+  assert.equal(app.el('spendAlert').classList.contains('is-hidden'), true);
+});
+
+test('renderSpendAlert() shows warning at 60% of average daily spending', () => {
+  const app = h({
+    'budget.offline.v1': JSON.stringify({
+      rate: 100,
+      entries: [
+        { id: 'p1', type: 'expense', amount: 100, note: '', date: '2026-12-18', createdAt: 1 },
+        { id: 't1', type: 'expense', amount: 60, note: '', date: C.todayISO(), createdAt: 2 }
+      ]
+    })
+  });
+  assert.equal(app.el('spendAlert').classList.contains('is-hidden'), false);
+  assert.equal(app.el('spendAlert').classList.contains('high'), false);
+  assert.match(app.el('spendAlertTitle').textContent, /Spending alert/);
+  assert.match(app.el('spendAlertText').textContent, /60 MUR today/);
+  assert.match(app.el('spendAlertText').textContent, /60%/);
+  assert.match(app.el('spendAlertText').textContent, /100 MUR daily average/);
+});
+
+test('renderSpendAlert() shows high alert when spending reaches or passes average', () => {
+  const app = h({
+    'budget.offline.v1': JSON.stringify({
+      rate: 100,
+      entries: [
+        { id: 'p1', type: 'expense', amount: 100, note: '', date: '2026-12-18', createdAt: 1 },
+        { id: 't1', type: 'expense', amount: 120, note: '', date: C.todayISO(), createdAt: 2 }
+      ]
+    })
+  });
+  assert.equal(app.el('spendAlert').classList.contains('is-hidden'), false);
+  assert.equal(app.el('spendAlert').classList.contains('high'), true);
+  assert.match(app.el('spendAlertTitle').textContent, /limit passed/i);
+  assert.match(app.el('spendAlertText').textContent, /120%/);
+});
+
+test('renderSpendAlert() uses no baseline message when there is no past spending', () => {
+  const app = h({
+    'budget.offline.v1': JSON.stringify({
+      rate: 100,
+      entries: [
+        { id: 't1', type: 'expense', amount: 50, note: '', date: C.todayISO(), createdAt: 2 }
+      ]
+    })
+  });
+  assert.equal(app.el('todayAvgHint').textContent, 'Average daily spending: no past spending yet');
+  assert.equal(app.el('spendAlert').classList.contains('is-hidden'), true);
 });

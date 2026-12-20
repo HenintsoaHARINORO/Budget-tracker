@@ -5,13 +5,14 @@ A simple, offline-first budget manager. Everything is accumulated (no monthly re
 ## Features
 
 - **What's left** (main pot, all time)
-- **Spent today**
+- **Spent today** with an average-daily-spending hint
+- **Daily spending alert**: when today's spending reaches 60% of your average daily spending (based on past days), the app shows a warning; at 100%+ it escalates
 - **Savings** (separate pot)
 - **Top up** / **Add expense** (amount + optional note, date defaults to today)
 - **Move money** between Pot and Savings (both ways)
-- Amounts entered in **MUR** with **Ariary (Ar)** conversion shown below
+- Configurable currencies in Settings (main currency + equivalent currency), not fixed to MUR
 - Editable conversion rate in Settings (default: `1 MUR = 100 Ar`)
-- **Bank-style statements**: Excel (`.xlsx`) and PDF, grouped by day with opening balance → transactions → closing balance, MUR + Ar columns
+- **Bank-style statements**: Excel (`.xlsx`) and PDF, grouped by day with opening balance → transactions → closing balance, with both currency columns
 - **Automatic daily report**: when you open the app on a new day, it generates and downloads the previous day's Excel + PDF statement (once per day)
 - Manual **Excel** / **PDF** buttons for an all-time statement at any time
 - Works offline and can be installed as a PWA

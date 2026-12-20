@@ -14,6 +14,21 @@ class FakeElement {
     this.open = false;
     this.focused = false;
     this.selected = false;
+    const classes = new Set();
+    this.classList = {
+      add(...names) { names.forEach((n) => classes.add(n)); },
+      remove(...names) { names.forEach((n) => classes.delete(n)); },
+      toggle(name, force) {
+        if (force === undefined) {
+          if (classes.has(name)) { classes.delete(name); return false; }
+          classes.add(name); return true;
+        }
+        if (force) { classes.add(name); return true; }
+        classes.delete(name); return false;
+      },
+      contains(name) { return classes.has(name); },
+      toArray() { return Array.from(classes); }
+    };
   }
 
   addEventListener(type, fn) {

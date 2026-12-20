@@ -94,6 +94,25 @@ test('buildStatement() applies from/to filters and carries in the opening balanc
   assert.equal(s.entryCount, 2);
 });
 
+test('buildStatement() uses configured currency labels', () => {
+  const s = X.buildStatement(entries(), 280, {
+    mainCurrency: 'USD', altCurrency: 'FMG', generatedAt: '2026-12-20T10:00:00.000Z'
+  });
+  assert.equal(s.mainCurrency, 'USD');
+  assert.equal(s.altCurrency, 'FMG');
+  assert.equal(s.days[0].rows[0].ar, 28000);
+
+  const sheet = unzipStored(X.buildXlsx(s))['xl/worksheets/sheet1.xml'];
+  assert.match(sheet, /1 USD = 280 FMG/);
+  assert.match(sheet, />USD</);
+  assert.match(sheet, />FMG</);
+  assert.match(sheet, /Pot after \(USD\)/);
+
+  const pdf = decoder.decode(X.buildPdf(s));
+  assert.match(pdf, /1 USD = 280 FMG/);
+  assert.match(pdf, /Closing pot: 55\.00 USD/);
+});
+
 test('buildStatement() handles an empty period', () => {
   const s = X.buildStatement([], 100);
   assert.deepEqual(s.days, []);

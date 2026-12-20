@@ -16,17 +16,32 @@
   'use strict';
 
   const STORAGE_KEY = 'budget.offline.v1';
-  const DEFAULT_RATE = 100; // 1 MUR = 100 Ar
+  const DEFAULT_RATE = 100; // 1 MUR = 100 Ar by default
+  const DEFAULT_CURRENCY = 'MUR';
+  const DEFAULT_ALT_CURRENCY = 'Ar';
   const VALID_TYPES = ['expense', 'topup', 'to_savings', 'from_savings'];
 
   function defaultState() {
-    return { rate: DEFAULT_RATE, entries: [], reportedDates: [] };
+    return {
+      rate: DEFAULT_RATE,
+      mainCurrency: DEFAULT_CURRENCY,
+      altCurrency: DEFAULT_ALT_CURRENCY,
+      entries: [],
+      reportedDates: []
+    };
   }
 
   function normalizeRate(value) {
     const n = Number(value);
     if (!isFinite(n) || n < 0) return DEFAULT_RATE;
     return n;
+  }
+
+  // Currency labels are short, user-facing text (e.g. MUR, USD, $, Ar).
+  function normalizeCurrency(value, fallback) {
+    if (typeof value !== 'string') return fallback;
+    const label = value.trim().slice(0, 8);
+    return label || fallback;
   }
 
   function isValidEntry(e) {
@@ -49,6 +64,8 @@
       if (!parsed || typeof parsed !== 'object') return defaultState();
       return {
         rate: normalizeRate(parsed.rate),
+        mainCurrency: normalizeCurrency(parsed.mainCurrency, DEFAULT_CURRENCY),
+        altCurrency: normalizeCurrency(parsed.altCurrency, DEFAULT_ALT_CURRENCY),
         entries: Array.isArray(parsed.entries) ? parsed.entries.filter(isValidEntry) : [],
         reportedDates: Array.isArray(parsed.reportedDates)
           ? parsed.reportedDates.filter((d) => typeof d === 'string')
@@ -99,16 +116,16 @@
     return abs.toLocaleString('en-US', opts);
   }
 
-  function formatMur(amount) {
-    return formatNumber(amount) + ' MUR';
+  function formatMur(amount, currency) {
+    return formatNumber(amount) + ' ' + normalizeCurrency(currency, DEFAULT_CURRENCY);
   }
 
-  function formatAr(murAmount, rate) {
+  function formatAr(murAmount, rate, currency) {
     const mur = Number(murAmount);
     const safeMur = isFinite(mur) ? mur : 0;
     const r = Number(rate);
     const safeRate = isFinite(r) ? r : 0;
-    return formatNumber(safeMur * safeRate) + ' Ar';
+    return formatNumber(safeMur * safeRate) + ' ' + normalizeCurrency(currency, DEFAULT_ALT_CURRENCY);
   }
 
   function formatRateNumber(rate) {
@@ -166,6 +183,47 @@
       spentToday,
       pot: topups - expenses - toSavings + fromSavings,
       savings: toSavings - fromSavings
+    };
+  }
+
+  // Average daily expense spending across days that have at least one expense.
+  // Excludes `excludeDate` (typically today) so today's spending is compared
+  // against prior spending habits, not against itself.
+  function averageDailySpending(entries, excludeDate) {
+    const totals = Object.create(null);
+    for (const e of entries || []) {
+      if (!e || e.type !== 'expense') continue;
+      if (typeof e.date !== 'string' || !e.date) continue;
+      if (excludeDate && e.date === excludeDate) continue;
+      const amt = Number(e.amount) || 0;
+      totals[e.date] = (totals[e.date] || 0) + amt;
+    }
+    const days = Object.keys(totals);
+    if (days.length === 0) return 0;
+    let sum = 0;
+    for (const day of days) sum += totals[day];
+    return round2(sum / days.length);
+  }
+
+  function round2(n) {
+    return Math.round((Number(n) + Number.EPSILON) * 100) / 100;
+  }
+
+  // Returns an alert object when today's spending reaches the threshold
+  // (default 60%) of the average daily spending. Returns null when there is
+  // no meaningful baseline or spending is below the threshold.
+  function dailySpendAlert(spentToday, averageDaily, thresholdRatio) {
+    const spent = Number(spentToday) || 0;
+    const average = Number(averageDaily) || 0;
+    const threshold = typeof thresholdRatio === 'number' ? thresholdRatio : 0.6;
+    if (average <= 0 || spent <= 0) return null;
+    const ratio = spent / average;
+    if (ratio < threshold) return null;
+    return {
+      ratio,
+      percent: Math.round(ratio * 100),
+      thresholdPercent: Math.round(threshold * 100),
+      level: ratio >= 1 ? 'high' : 'warning'
     };
   }
 
@@ -236,10 +294,14 @@
     VALID_TYPES,
     defaultState,
     normalizeRate,
+    normalizeCurrency,
     isValidEntry,
     loadState,
     saveState,
     uid,
+    averageDailySpending,
+    dailySpendAlert,
+    round2,
     todayISO,
     parseAmount,
     formatNumber,
