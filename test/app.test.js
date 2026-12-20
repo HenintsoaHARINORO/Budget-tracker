@@ -274,8 +274,11 @@ test('settings submit: changes both currency labels everywhere', () => {
     })
   });
   app.api.openSettingsDialog();
-  app.el('mainCurrencyInput').value = ' USD ';
-  app.el('altCurrencyInput').value = 'FMG';
+  // simulate a previously-saved/custom value being present
+  app.el('mainCurrencySelect').appendChild(Object.assign(app.document.createElement('option'), { value: 'USD', textContent: 'USD' }));
+  app.el('altCurrencySelect').appendChild(Object.assign(app.document.createElement('option'), { value: 'FMG', textContent: 'FMG' }));
+  app.el('mainCurrencySelect').value = 'USD';
+  app.el('altCurrencySelect').value = 'FMG';
   app.el('rateInput').value = '300';
   app.submit(app.el('settingsForm'));
 
@@ -458,10 +461,10 @@ test('settings changes apply live while typing and cancel restores previous valu
     })
   });
   app.api.openSettingsDialog();
-  app.el('mainCurrencyInput').value = 'USD';
-  app.el('mainCurrencyInput').dispatch('input');
-  app.el('altCurrencyInput').value = 'EUR';
-  app.el('altCurrencyInput').dispatch('input');
+  app.el('mainCurrencySelect').value = 'USD';
+  app.el('mainCurrencySelect').dispatch('change');
+  app.el('altCurrencySelect').value = 'EUR';
+  app.el('altCurrencySelect').dispatch('change');
   app.el('rateInput').value = '2';
   app.el('rateInput').dispatch('input');
 
@@ -475,4 +478,37 @@ test('settings changes apply live while typing and cancel restores previous valu
   assert.equal(app.api.state.altCurrency, 'Ar');
   assert.equal(app.api.state.rate, 100);
   assert.equal(app.el('rateLabel').textContent, '1 MUR = 100 Ar');
+});
+
+test('currency dropdowns contain common currencies and update conversion immediately on selection', () => {
+  const app = h({
+    'budget.offline.v1': JSON.stringify({
+      rate: 100, mainCurrency: 'MUR', altCurrency: 'Ar',
+      entries: [{ id: '1', type: 'topup', amount: 10, note: '', date: C.todayISO(), createdAt: 1 }],
+      reportedDates: []
+    })
+  });
+  app.api.openSettingsDialog();
+
+  const main = app.el('mainCurrencySelect');
+  const alt = app.el('altCurrencySelect');
+  const mainValues = (main.options || []).map((o) => o.value);
+  const altValues = (alt.options || []).map((o) => o.value);
+  assert.ok(mainValues.includes('MUR'));
+  assert.ok(mainValues.includes('USD'));
+  assert.ok(mainValues.includes('EUR'));
+  assert.ok(altValues.includes('Ar'));
+  assert.ok(altValues.includes('Ar'));
+
+  main.value = 'USD';
+  main.dispatch('change');
+  alt.value = 'EUR';
+  alt.dispatch('change');
+  app.el('rateInput').value = '0.92';
+  app.el('rateInput').dispatch('input');
+
+  assert.equal(app.el('rateLabel').textContent, '1 USD = 0.92 EUR');
+  assert.equal(app.el('leftMur').textContent, '10 USD');
+  assert.equal(app.el('leftAr').textContent, '9.2 EUR');
+  assert.equal(app.el('ratePreview').textContent, 'Preview: 1 USD = 0.92 EUR');
 });

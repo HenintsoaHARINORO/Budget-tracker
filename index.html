@@ -187,29 +187,41 @@
         <button type="button" class="icon-btn close-btn" id="closeSettingsDialog" aria-label="Close">✕</button>
       </div>
       <div class="dialog-body">
-        <label class="field">
+        <div class="field">
           <span>Currencies</span>
-          <div class="rate-row">
-            <input type="text" id="mainCurrencyInput" maxlength="8" placeholder="MUR" aria-label="Main currency" list="currencyOptions" autocomplete="off">
+          <div class="rate-row currency-row">
+            <label class="sr-only" for="mainCurrencySelect">Main currency</label>
+            <select id="mainCurrencySelect" aria-label="Main currency">
+              <option value="MUR">MUR — Mauritian Rupee</option>
+              <option value="Ar">Ar — Ariary (MGA)</option>
+              <option value="USD">USD — US Dollar</option>
+              <option value="EUR">EUR — Euro</option>
+              <option value="GBP">GBP — British Pound</option>
+              <option value="ZAR">ZAR — South African Rand</option>
+              <option value="INR">INR — Indian Rupee</option>
+              <option value="SCR">SCR — Seychellois Rupee</option>
+              <option value="KES">KES — Kenyan Shilling</option>
+              <option value="CAD">CAD — Canadian Dollar</option>
+              <option value="AUD">AUD — Australian Dollar</option>
+            </select>
             <span class="rate-fixed">→</span>
-            <input type="text" id="altCurrencyInput" maxlength="8" placeholder="Ar" aria-label="Equivalent currency" list="currencyOptions" autocomplete="off">
+            <label class="sr-only" for="altCurrencySelect">Equivalent currency</label>
+            <select id="altCurrencySelect" aria-label="Equivalent currency">
+              <option value="MUR">MUR — Mauritian Rupee</option>
+              <option value="Ar">Ar — Ariary (MGA)</option>
+              <option value="USD">USD — US Dollar</option>
+              <option value="EUR">EUR — Euro</option>
+              <option value="GBP">GBP — British Pound</option>
+              <option value="ZAR">ZAR — South African Rand</option>
+              <option value="INR">INR — Indian Rupee</option>
+              <option value="SCR">SCR — Seychellois Rupee</option>
+              <option value="KES">KES — Kenyan Shilling</option>
+              <option value="CAD">CAD — Canadian Dollar</option>
+              <option value="AUD">AUD — Australian Dollar</option>
+            </select>
           </div>
-          <datalist id="currencyOptions">
-            <option value="MUR">MUR - Mauritian Rupee</option>
-            <option value="Ar">Ar - Ariary</option>
-            <option value="MGA">MGA - Malagasy Ariary</option>
-            <option value="USD">USD - US Dollar</option>
-            <option value="EUR">EUR - Euro</option>
-            <option value="GBP">GBP - British Pound</option>
-            <option value="ZAR">ZAR - South African Rand</option>
-            <option value="INR">INR - Indian Rupee</option>
-            <option value="SCR">SCR - Seychellois Rupee</option>
-            <option value="KES">KES - Kenyan Shilling</option>
-            <option value="CAD">CAD - Canadian Dollar</option>
-            <option value="AUD">AUD - Australian Dollar</option>
-          </datalist>
           <span class="field-hint">Main currency is what you enter; the other is the equivalent shown below and in statements.</span>
-        </label>
+        </div>
         <label class="field">
           <span>Conversion rate</span>
           <div class="rate-row">

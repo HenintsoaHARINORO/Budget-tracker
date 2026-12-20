@@ -59,8 +59,8 @@
   const settingsDialog = $('settingsDialog');
   const settingsForm = $('settingsForm');
   const rateInput = $('rateInput');
-  const mainCurrencyInput = $('mainCurrencyInput');
-  const altCurrencyInput = $('altCurrencyInput');
+  const mainCurrencySelect = $('mainCurrencySelect');
+  const altCurrencySelect = $('altCurrencySelect');
   const rateFromLabel = $('rateFromLabel');
   const rateToLabel = $('rateToLabel');
   const rateHint = $('rateHint');
@@ -138,8 +138,8 @@
   function settingsValues() {
     const parsedRate = C.parseAmount(rateInput.value);
     return {
-      mainCurrency: C.normalizeCurrency(mainCurrencyInput.value, state.mainCurrency),
-      altCurrency: C.normalizeCurrency(altCurrencyInput.value, state.altCurrency),
+      mainCurrency: C.normalizeCurrency(mainCurrencySelect.value, state.mainCurrency),
+      altCurrency: C.normalizeCurrency(altCurrencySelect.value, state.altCurrency),
       rate: isFinite(parsedRate) && parsedRate >= 0 ? parsedRate : state.rate
     };
   }
@@ -348,11 +348,23 @@
     render();
   }
 
+  function ensureCurrencyOption(select, value) {
+    if (!select || !select.options) return;
+    const exists = Array.from(select.options).some((o) => o.value === value);
+    if (exists) return;
+    const opt = document.createElement('option');
+    opt.value = value;
+    opt.textContent = value;
+    select.appendChild(opt);
+  }
+
   function openSettingsDialog() {
     snapshotSettings();
     rateInput.value = String(state.rate);
-    mainCurrencyInput.value = state.mainCurrency;
-    altCurrencyInput.value = state.altCurrency;
+    ensureCurrencyOption(mainCurrencySelect, state.mainCurrency);
+    ensureCurrencyOption(altCurrencySelect, state.altCurrency);
+    mainCurrencySelect.value = state.mainCurrency;
+    altCurrencySelect.value = state.altCurrency;
     settingsError.textContent = '';
     openDialog(settingsDialog);
     updateRatePreview();
@@ -377,10 +389,8 @@
   });
 
   rateInput.addEventListener('input', applySettingsLive);
-  mainCurrencyInput.addEventListener('input', applySettingsLive);
-  mainCurrencyInput.addEventListener('change', applySettingsLive);
-  altCurrencyInput.addEventListener('input', applySettingsLive);
-  altCurrencyInput.addEventListener('change', applySettingsLive);
+  mainCurrencySelect.addEventListener('change', applySettingsLive);
+  altCurrencySelect.addEventListener('change', applySettingsLive);
 
   settingsForm.addEventListener('submit', (event) => {
     event.preventDefault();
