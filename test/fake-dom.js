@@ -5,6 +5,7 @@
 class FakeElement {
   constructor(id) {
     this.id = id;
+    this.tagName = String(id || '').toUpperCase();
     this.listeners = {};
     this.textContent = '';
     this.innerHTML = '';
@@ -14,6 +15,8 @@ class FakeElement {
     this.open = false;
     this.focused = false;
     this.selected = false;
+    this.options = [];
+    this.children = [];
     const classes = new Set();
     this.classList = {
       add(...names) { names.forEach((n) => classes.add(n)); },
@@ -43,7 +46,14 @@ class FakeElement {
   select() { this.selected = true; }
   click() { this.clicks = (this.clicks || 0) + 1; }
   remove() { this.removed = true; }
-  appendChild(child) { (this.children || (this.children = [])).push(child); }
+  appendChild(child) {
+    this.children.push(child);
+    this.options.push(child);
+    if (this.value === '' && child && child.value !== undefined) {
+      this.value = child.value;
+    }
+    return child;
+  }
 
   reset() {
     this.value = '';
@@ -209,6 +219,34 @@ function makeAppHarness(Core, initialStorage) {
   vm.runInNewContext(code, context, { filename: 'app.js' });
 
   const el = (id) => document.getElementById(id);
+
+  // Seed currency selects with the same options as index.html (fake DOM has no HTML parser).
+  const currencyOptions = [
+    ['MUR', 'MUR — Mauritian Rupee'],
+    ['Ar', 'Ar — Ariary (MGA)'],
+    ['USD', 'USD — US Dollar'],
+    ['EUR', 'EUR — Euro'],
+    ['GBP', 'GBP — British Pound'],
+    ['ZAR', 'ZAR — South African Rand'],
+    ['INR', 'INR — Indian Rupee'],
+    ['SCR', 'SCR — Seychellois Rupee'],
+    ['KES', 'KES — Kenyan Shilling'],
+    ['CAD', 'CAD — Canadian Dollar'],
+    ['AUD', 'AUD — Australian Dollar']
+  ];
+  ['mainCurrencySelect', 'altCurrencySelect'].forEach((id) => {
+    const sel = el(id);
+    sel.tagName = 'SELECT';
+    currencyOptions.forEach(([value, label]) => {
+      const opt = new FakeElement('option');
+      opt.tagName = 'OPTION';
+      opt.value = value;
+      opt.textContent = label;
+      sel.appendChild(opt);
+    });
+    sel.value = id === 'mainCurrencySelect' ? 'MUR' : 'Ar';
+  });
+
   const submit = (form) => form.dispatch('submit', { preventDefault() {} });
   const click = (id) => el(id).dispatch('click', { target: el(id) });
   const input = (id) => el(id).dispatch('input', { target: el(id) });
