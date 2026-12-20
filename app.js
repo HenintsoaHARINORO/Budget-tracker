@@ -35,6 +35,7 @@
   const spendAlert = $('spendAlert');
   const spendAlertTitle = $('spendAlertTitle');
   const spendAlertText = $('spendAlertText');
+  const ratePreview = $('ratePreview');
 
   const entryDialog = $('entryDialog');
   const entryForm = $('entryForm');
@@ -129,8 +130,33 @@
     rateFromLabel.textContent = state.mainCurrency;
     rateToLabel.textContent = state.altCurrency;
     rateHint.textContent = `${state.altCurrency} equivalent shown below and in statements.`;
+    updateRatePreview();
     updateEntryPreview();
     updateTransferPreview();
+  }
+
+  function settingsValues() {
+    const parsedRate = C.parseAmount(rateInput.value);
+    return {
+      mainCurrency: C.normalizeCurrency(mainCurrencyInput.value, state.mainCurrency),
+      altCurrency: C.normalizeCurrency(altCurrencyInput.value, state.altCurrency),
+      rate: isFinite(parsedRate) && parsedRate >= 0 ? parsedRate : state.rate
+    };
+  }
+
+  function updateRatePreview() {
+    if (!ratePreview) return;
+    const v = settingsValues();
+    ratePreview.textContent = `Preview: 1 ${v.mainCurrency} = ${C.formatRateNumber(v.rate)} ${v.altCurrency}`;
+  }
+
+  function applySettingsLive() {
+    settingsError.textContent = '';
+    const v = settingsValues();
+    state.rate = v.rate;
+    state.mainCurrency = v.mainCurrency;
+    state.altCurrency = v.altCurrency;
+    render();
   }
 
   function renderEntries() {
@@ -304,20 +330,57 @@
   });
 
   // ---------- Settings ----------
+  let settingsSnapshot = null;
+
+  function snapshotSettings() {
+    settingsSnapshot = {
+      rate: state.rate,
+      mainCurrency: state.mainCurrency,
+      altCurrency: state.altCurrency
+    };
+  }
+
+  function restoreSettingsSnapshot() {
+    if (!settingsSnapshot) return;
+    state.rate = settingsSnapshot.rate;
+    state.mainCurrency = settingsSnapshot.mainCurrency;
+    state.altCurrency = settingsSnapshot.altCurrency;
+    render();
+  }
+
   function openSettingsDialog() {
+    snapshotSettings();
     rateInput.value = String(state.rate);
     mainCurrencyInput.value = state.mainCurrency;
     altCurrencyInput.value = state.altCurrency;
     settingsError.textContent = '';
     openDialog(settingsDialog);
+    updateRatePreview();
     rateInput.focus();
     rateInput.select();
   }
 
+  function cancelSettingsDialog() {
+    restoreSettingsSnapshot();
+    closeDialog(settingsDialog);
+  }
+
   $('settingsBtn').addEventListener('click', openSettingsDialog);
-  $('closeSettingsDialog').addEventListener('click', () => closeDialog(settingsDialog));
-  $('cancelSettings').addEventListener('click', () => closeDialog(settingsDialog));
-  wireBackdropClose(settingsDialog);
+  $('closeSettingsDialog').addEventListener('click', cancelSettingsDialog);
+  $('cancelSettings').addEventListener('click', cancelSettingsDialog);
+  settingsDialog.addEventListener('click', (event) => {
+    if (event.target === settingsDialog) cancelSettingsDialog();
+  });
+  settingsDialog.addEventListener('cancel', (event) => {
+    event.preventDefault();
+    cancelSettingsDialog();
+  });
+
+  rateInput.addEventListener('input', applySettingsLive);
+  mainCurrencyInput.addEventListener('input', applySettingsLive);
+  mainCurrencyInput.addEventListener('change', applySettingsLive);
+  altCurrencyInput.addEventListener('input', applySettingsLive);
+  altCurrencyInput.addEventListener('change', applySettingsLive);
 
   settingsForm.addEventListener('submit', (event) => {
     event.preventDefault();
@@ -330,12 +393,9 @@
       return;
     }
 
-    state.rate = C.normalizeRate(rate);
-    state.mainCurrency = C.normalizeCurrency(mainCurrencyInput.value, state.mainCurrency);
-    state.altCurrency = C.normalizeCurrency(altCurrencyInput.value, state.altCurrency);
+    applySettingsLive();
     saveState();
-    render();
-    renderCurrencyLabels();
+    settingsSnapshot = null;
     closeDialog(settingsDialog);
   });
 

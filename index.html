@@ -190,10 +190,24 @@
         <label class="field">
           <span>Currencies</span>
           <div class="rate-row">
-            <input type="text" id="mainCurrencyInput" maxlength="8" placeholder="MUR" aria-label="Main currency">
+            <input type="text" id="mainCurrencyInput" maxlength="8" placeholder="MUR" aria-label="Main currency" list="currencyOptions" autocomplete="off">
             <span class="rate-fixed">→</span>
-            <input type="text" id="altCurrencyInput" maxlength="8" placeholder="Ar" aria-label="Equivalent currency">
+            <input type="text" id="altCurrencyInput" maxlength="8" placeholder="Ar" aria-label="Equivalent currency" list="currencyOptions" autocomplete="off">
           </div>
+          <datalist id="currencyOptions">
+            <option value="MUR">MUR - Mauritian Rupee</option>
+            <option value="Ar">Ar - Ariary</option>
+            <option value="MGA">MGA - Malagasy Ariary</option>
+            <option value="USD">USD - US Dollar</option>
+            <option value="EUR">EUR - Euro</option>
+            <option value="GBP">GBP - British Pound</option>
+            <option value="ZAR">ZAR - South African Rand</option>
+            <option value="INR">INR - Indian Rupee</option>
+            <option value="SCR">SCR - Seychellois Rupee</option>
+            <option value="KES">KES - Kenyan Shilling</option>
+            <option value="CAD">CAD - Canadian Dollar</option>
+            <option value="AUD">AUD - Australian Dollar</option>
+          </datalist>
           <span class="field-hint">Main currency is what you enter; the other is the equivalent shown below and in statements.</span>
         </label>
         <label class="field">
@@ -206,6 +220,7 @@
             <span class="rate-fixed" id="rateToLabel">Ar</span>
           </div>
           <span class="field-hint" id="rateHint">Used to show the Ariary equivalent below MUR amounts.</span>
+          <span class="field-hint" id="ratePreview">Preview: 1 MUR = 100 Ar</span>
         </label>
         <div class="settings-note">
           <p><strong>Local only.</strong> Your data stays on this device in this browser. Clearing browser data will erase it.</p>
