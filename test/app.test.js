@@ -450,3 +450,29 @@ test('renderSpendAlert() uses no baseline message when there is no past spending
   assert.equal(app.el('todayAvgHint').textContent, 'Average daily spending: no past spending yet');
   assert.equal(app.el('spendAlert').classList.contains('is-hidden'), true);
 });
+
+test('settings changes apply live while typing and cancel restores previous values', () => {
+  const app = h({
+    'budget.offline.v1': JSON.stringify({
+      rate: 100, mainCurrency: 'MUR', altCurrency: 'Ar', entries: [], reportedDates: []
+    })
+  });
+  app.api.openSettingsDialog();
+  app.el('mainCurrencyInput').value = 'USD';
+  app.el('mainCurrencyInput').dispatch('input');
+  app.el('altCurrencyInput').value = 'EUR';
+  app.el('altCurrencyInput').dispatch('input');
+  app.el('rateInput').value = '2';
+  app.el('rateInput').dispatch('input');
+
+  assert.equal(app.el('rateLabel').textContent, '1 USD = 2 EUR');
+  assert.equal(app.el('entryAmountLabel').textContent, 'Amount (USD)');
+  assert.equal(app.el('ratePreview').textContent, 'Preview: 1 USD = 2 EUR');
+
+  app.click('cancelSettings');
+  assert.equal(app.el('settingsDialog').open, false);
+  assert.equal(app.api.state.mainCurrency, 'MUR');
+  assert.equal(app.api.state.altCurrency, 'Ar');
+  assert.equal(app.api.state.rate, 100);
+  assert.equal(app.el('rateLabel').textContent, '1 MUR = 100 Ar');
+});
