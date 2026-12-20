@@ -20,7 +20,9 @@ const storageWith = (raw) => ({
 
 test('defaultState() returns an empty local-only state with the default rate', () => {
   const s = C.defaultState();
-  assert.deepEqual(s, { rate: 100, entries: [], reportedDates: [] });
+  assert.deepEqual(s, {
+    rate: 100, mainCurrency: 'MUR', altCurrency: 'Ar', entries: [], reportedDates: []
+  });
   assert.notEqual(s.entries, C.defaultState().entries, 'fresh array each call');
 });
 
@@ -32,6 +34,15 @@ test('normalizeRate() accepts valid rates and falls back for invalid ones', () =
   assert.equal(C.normalizeRate('abc'), 100);
   assert.equal(C.normalizeRate(undefined), 100);
   assert.equal(C.normalizeRate(Infinity), 100);
+});
+
+test('normalizeCurrency() trims, limits length and falls back for invalid labels', () => {
+  assert.equal(C.normalizeCurrency(' USD ', 'MUR'), 'USD');
+  assert.equal(C.normalizeCurrency('Malagasy Ariary', 'Ar'), 'Malagasy');
+  assert.equal(C.normalizeCurrency('', 'MUR'), 'MUR');
+  assert.equal(C.normalizeCurrency('   ', 'MUR'), 'MUR');
+  assert.equal(C.normalizeCurrency(null, 'Ar'), 'Ar');
+  assert.equal(C.normalizeCurrency(42, 'Ar'), 'Ar');
 });
 
 test('isValidEntry() validates every required field and allowed type', () => {
@@ -72,7 +83,21 @@ test('loadState() reads rate and filters invalid entries', () => {
 
 test('loadState() defaults entries when the field is not an array', () => {
   const loaded = C.loadState(storageWith(JSON.stringify({ rate: 50, entries: {} })));
-  assert.deepEqual(loaded, { rate: 50, entries: [], reportedDates: [] });
+  assert.deepEqual(loaded, {
+    rate: 50, mainCurrency: 'MUR', altCurrency: 'Ar', entries: [], reportedDates: []
+  });
+});
+
+test('loadState() reads configured currencies and defaults missing ones', () => {
+  const loaded = C.loadState(storageWith(JSON.stringify({
+    rate: 280, mainCurrency: ' USD ', altCurrency: '', entries: []
+  })));
+  assert.equal(loaded.mainCurrency, 'USD');
+  assert.equal(loaded.altCurrency, 'Ar');
+
+  const old = C.loadState(storageWith(JSON.stringify({ rate: 100, entries: [] })));
+  assert.equal(old.mainCurrency, 'MUR');
+  assert.equal(old.altCurrency, 'Ar');
 });
 
 test('loadState() keeps valid reported daily dates', () => {
@@ -129,6 +154,8 @@ test('formatMur() renders a MUR string with sign handled outside', () => {
   assert.equal(C.formatMur(1500), '1,500 MUR');
   assert.equal(C.formatMur(12.34), '12.34 MUR');
   assert.ok(Number.isNaN(C.parseAmount('x')) && C.formatMur(NaN) === '0 MUR');
+  assert.equal(C.formatMur(1500, 'USD'), '1,500 USD');
+  assert.equal(C.formatMur(12.34, '$'), '12.34 $');
 });
 
 test('formatAr() multiplies MUR by the configured rate', () => {
@@ -138,6 +165,8 @@ test('formatAr() multiplies MUR by the configured rate', () => {
   assert.equal(C.formatAr(10, 0), '0 Ar');
   assert.equal(C.formatAr(10, undefined), '0 Ar');
   assert.equal(C.formatAr(10, 12.5), '125 Ar');
+  assert.equal(C.formatAr(10, 280, 'FMG'), '2,800 FMG');
+  assert.equal(C.formatAr(10, 100, ''), '1,000 Ar', 'blank label falls back');
 });
 
 test('formatRateNumber() shows the rate without a currency symbol', () => {
@@ -252,4 +281,46 @@ test('makeEntry() builds a complete entry with injectable id/time', () => {
   assert.ok(auto.id);
   assert.equal(typeof auto.createdAt, 'number');
   assert.equal(auto.note, '');
+});
+
+test('averageDailySpending() averages expense totals per past day, excluding the given day', () => {
+  const entries = [
+    entry({ id: '1', type: 'expense', amount: 100, date: '2026-12-17' }),
+    entry({ id: '2', type: 'expense', amount: 50, date: '2026-12-17' }), // same day sums
+    entry({ id: '3', type: 'expense', amount: 30, date: '2026-12-18' }),
+    entry({ id: '4', type: 'expense', amount: 999, date: '2026-12-19' }), // excluded (today)
+    entry({ id: '5', type: 'topup', amount: 500, date: '2026-12-18' }), // not an expense
+    entry({ id: '6', type: 'to_savings', amount: 20, date: '2026-12-18' })
+  ];
+  // days counted: 2026-12-17 => 150, 2026-12-18 => 30, average = 90
+  assert.equal(C.averageDailySpending(entries, '2026-12-19'), 90);
+});
+
+test('averageDailySpending() returns 0 when there is no past expense baseline', () => {
+  assert.equal(C.averageDailySpending([], '2026-12-19'), 0);
+  assert.equal(C.averageDailySpending([
+    entry({ type: 'expense', amount: 20, date: '2026-12-19' })
+  ], '2026-12-19'), 0);
+  assert.equal(C.averageDailySpending([
+    entry({ type: 'topup', amount: 20, date: '2026-12-18' })
+  ], '2026-12-19'), 0);
+});
+
+test('dailySpendAlert() returns null below 60% and an alert at or above 60%', () => {
+  assert.equal(C.dailySpendAlert(59, 100, 0.6), null);
+  assert.equal(C.dailySpendAlert(0, 100, 0.6), null);
+  assert.equal(C.dailySpendAlert(50, 0, 0.6), null);
+
+  const warn = C.dailySpendAlert(60, 100, 0.6);
+  assert.deepEqual(warn, { ratio: 0.6, percent: 60, thresholdPercent: 60, level: 'warning' });
+
+  const high = C.dailySpendAlert(150, 100, 0.6);
+  assert.equal(high.percent, 150);
+  assert.equal(high.level, 'high');
+});
+
+test('dailySpendAlert() defaults threshold to 60%', () => {
+  const warn = C.dailySpendAlert(6, 10);
+  assert.equal(warn.percent, 60);
+  assert.equal(warn.thresholdPercent, 60);
 });

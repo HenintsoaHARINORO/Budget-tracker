@@ -64,6 +64,8 @@
   function buildStatement(entries, rate, options) {
     options = options || {};
     const all = Core.sortEntries(entries || []);
+    const mainCurrency = Core.normalizeCurrency(options.mainCurrency, 'MUR');
+    const altCurrency = Core.normalizeCurrency(options.altCurrency, 'Ar');
     const from = options.from || null;
     const to = options.to || null;
     const scoped = all.filter((e) => includeEntry(e, from, to));
@@ -138,6 +140,8 @@
 
     return {
       rate,
+      mainCurrency,
+      altCurrency,
       generatedAt: options.generatedAt instanceof Date
         ? options.generatedAt.toISOString()
         : (options.generatedAt || new Date().toISOString()),
@@ -357,12 +361,14 @@
     rows.push(`<row r="${r}">${textCell(ref(1, r), 'Budget daily statement', 1)}</row>`);
     r++;
     rows.push(`<row r="${r}">${textCell(ref(1, r),
-      `1 MUR = ${statement.rate} Ar | Generated ${statement.generatedAt} | ${statement.entryCount} entries`, 2)}</row>`);
+      `1 ${statement.mainCurrency} = ${statement.rate} ${statement.altCurrency} | Generated ${statement.generatedAt} | ${statement.entryCount} entries`, 2)}</row>`);
     r++;
     rows.push(`<row r="${r}">`
       + textCell('A3', 'Date', 3) + textCell('B3', 'Time', 3) + textCell('C3', 'Type', 3)
-      + textCell('D3', 'Details', 3) + textCell('E3', 'MUR', 3) + textCell('F3', 'Ar', 3)
-      + textCell('G3', 'Pot after (MUR)', 3) + textCell('H3', 'Savings after (MUR)', 3)
+      + textCell('D3', 'Details', 3) + textCell('E3', statement.mainCurrency, 3)
+      + textCell('F3', statement.altCurrency, 3)
+      + textCell('G3', `Pot after (${statement.mainCurrency})`, 3)
+      + textCell('H3', `Savings after (${statement.mainCurrency})`, 3)
       + '</row>');
 
     if (statement.days.length === 0) {
@@ -497,7 +503,7 @@
       y = pageHeight - 44;
       text(left, y, 'Budget daily statement', 'F2', 16);
       y -= 20;
-      text(left, y, `1 MUR = ${statement.rate} Ar  |  Generated ${statement.generatedAt}`, 'F1', 9);
+      text(left, y, `1 ${statement.mainCurrency} = ${statement.rate} ${statement.altCurrency}  |  Generated ${statement.generatedAt}`, 'F1', 9);
       y -= 14;
       line(left, y, right, y, 0.75);
       y -= 22;
@@ -517,14 +523,14 @@
     for (const day of statement.days) {
       needsSpace(74 + day.rows.length * 14);
       text(left, y, day.date, 'F2', 11);
-      text(left + 120, y, `Opening: ${money(day.openingPot, 'MUR')}`, 'F1', 9);
+      text(left + 120, y, `Opening: ${money(day.openingPot, statement.mainCurrency)}`, 'F1', 9);
       y -= 15;
-      text(left + 120, y, `Closing: ${money(day.closingPot, 'MUR')}`, 'F1', 9);
+      text(left + 120, y, `Closing: ${money(day.closingPot, statement.mainCurrency)}`, 'F1', 9);
       y -= 16;
       text(left, y, 'TIME', 'F2', 8);
       text(left + 46, y, 'TYPE', 'F2', 8);
       text(left + 122, y, 'DETAILS', 'F2', 8);
-      text(left + 300, y, 'MUR', 'F2', 8);
+      text(left + 300, y, statement.mainCurrency, 'F2', 8);
       text(left + 388, y, 'AR', 'F2', 8);
       text(left + 458, y, 'POT', 'F2', 8);
       text(left + 512, y, 'SAVINGS', 'F2', 8);
@@ -545,9 +551,9 @@
       }
 
       needsSpace(24);
-      text(left + 122, y, `Day net: ${money(day.net, 'MUR')}`, 'F2', 9);
-      text(left + 300, y, `Spent: ${money(day.expenses, 'MUR')}`, 'F1', 8);
-      text(left + 460, y, `Saved: ${money(day.saved, 'MUR')}`, 'F1', 8);
+      text(left + 122, y, `Day net: ${money(day.net, statement.mainCurrency)}`, 'F2', 9);
+      text(left + 300, y, `Spent: ${money(day.expenses, statement.mainCurrency)}`, 'F1', 8);
+      text(left + 460, y, `Saved: ${money(day.saved, statement.mainCurrency)}`, 'F1', 8);
       y -= 10;
       line(left, y, right, y, 0.9);
       y -= 18;
@@ -555,10 +561,10 @@
 
     needsSpace(30);
     text(left, y, 'ALL-TIME NET', 'F2', 10);
-    text(left + 300, y, money(statement.totals.net, 'MUR'), 'F2', 10);
+    text(left + 300, y, money(statement.totals.net, statement.mainCurrency), 'F2', 10);
     y -= 15;
-    text(left, y, `Closing pot: ${money(statement.closingPot, 'MUR')}`, 'F1', 9);
-    text(left + 300, y, `Closing savings: ${money(statement.closingSavings, 'MUR')}`, 'F1', 9);
+    text(left, y, `Closing pot: ${money(statement.closingPot, statement.mainCurrency)}`, 'F1', 9);
+    text(left + 300, y, `Closing savings: ${money(statement.closingSavings, statement.mainCurrency)}`, 'F1', 9);
     y -= 14;
 
     pages.push(ops.join('\n'));

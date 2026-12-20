@@ -16,7 +16,7 @@
   }
 
   function formatAr(amount) {
-    return C.formatAr(amount, state.rate);
+    return C.formatAr(amount, state.rate, state.altCurrency);
   }
 
   // ---------- DOM ----------
@@ -31,11 +31,16 @@
   const rateLabel = $('rateLabel');
   const entryList = $('entryList');
   const entryCount = $('entryCount');
+  const todayAvgHint = $('todayAvgHint');
+  const spendAlert = $('spendAlert');
+  const spendAlertTitle = $('spendAlertTitle');
+  const spendAlertText = $('spendAlertText');
 
   const entryDialog = $('entryDialog');
   const entryForm = $('entryForm');
   const entryDialogTitle = $('entryDialogTitle');
   const entryAmount = $('entryAmount');
+  const entryAmountLabel = $('entryAmountLabel');
   const entryNote = $('entryNote');
   const entryDate = $('entryDate');
   const entryError = $('entryError');
@@ -45,6 +50,7 @@
   const transferDialog = $('transferDialog');
   const transferForm = $('transferForm');
   const transferAmount = $('transferAmount');
+  const transferAmountLabel = $('transferAmountLabel');
   const transferNote = $('transferNote');
   const transferError = $('transferError');
   const transferArPreview = $('transferArPreview');
@@ -52,23 +58,79 @@
   const settingsDialog = $('settingsDialog');
   const settingsForm = $('settingsForm');
   const rateInput = $('rateInput');
+  const mainCurrencyInput = $('mainCurrencyInput');
+  const altCurrencyInput = $('altCurrencyInput');
+  const rateFromLabel = $('rateFromLabel');
+  const rateToLabel = $('rateToLabel');
+  const rateHint = $('rateHint');
   const settingsError = $('settingsError');
   const reportStatus = $('reportStatus');
 
   let currentEntryType = 'expense';
 
   // ---------- Render ----------
+  function computeSpendAlert() {
+    const today = C.todayISO();
+    const spentToday = C.computeTotals(state.entries, today).spentToday;
+    const averageDaily = C.averageDailySpending(state.entries, today);
+    return {
+      spentToday,
+      averageDaily,
+      alert: C.dailySpendAlert(spentToday, averageDaily, 0.6)
+    };
+  }
+
+  function renderSpendAlert(info) {
+    const data = info || computeSpendAlert();
+    if (todayAvgHint) {
+      todayAvgHint.textContent = data.averageDaily > 0
+        ? `Average daily spending: ${C.formatMur(data.averageDaily, state.mainCurrency)}`
+        : 'Average daily spending: no past spending yet';
+    }
+
+    if (!spendAlert || !spendAlertText || !spendAlertTitle) return;
+    if (!data.alert) {
+      spendAlert.classList.add('is-hidden');
+      spendAlert.classList.remove('high');
+      spendAlertText.textContent = '';
+      return;
+    }
+
+    const a = data.alert;
+    spendAlert.classList.remove('is-hidden');
+    spendAlert.classList.toggle('high', a.level === 'high');
+    spendAlertTitle.textContent = a.level === 'high'
+      ? 'Daily spending limit passed'
+      : 'Spending alert';
+    spendAlertText.textContent = a.level === 'high'
+      ? `You spent ${C.formatMur(data.spentToday, state.mainCurrency)} today, which is ${a.percent}% of your ${C.formatMur(data.averageDaily, state.mainCurrency)} daily average.`
+      : `You spent ${C.formatMur(data.spentToday, state.mainCurrency)} today, which is ${a.percent}% of your ${C.formatMur(data.averageDaily, state.mainCurrency)} daily average. That has reached the ${a.thresholdPercent}% alert level.`;
+  }
+
   function render() {
     const t = computeTotals();
+    const alertInfo = computeSpendAlert();
 
-    leftMur.textContent = C.formatMur(t.pot);
+    leftMur.textContent = C.formatMur(t.pot, state.mainCurrency);
     leftAr.textContent = formatAr(t.pot);
-    todayMur.textContent = C.formatMur(t.spentToday);
+    todayMur.textContent = C.formatMur(t.spentToday, state.mainCurrency);
     todayAr.textContent = formatAr(t.spentToday);
-    savingsMur.textContent = C.formatMur(t.savings);
+    savingsMur.textContent = C.formatMur(t.savings, state.mainCurrency);
     savingsAr.textContent = formatAr(t.savings);
-    rateLabel.textContent = `1 MUR = ${C.formatRateNumber(state.rate)} Ar`;
+    rateLabel.textContent = `1 ${state.mainCurrency} = ${C.formatRateNumber(state.rate)} ${state.altCurrency}`;
+    renderSpendAlert(alertInfo);
+    renderCurrencyLabels();
     renderEntries();
+  }
+
+  function renderCurrencyLabels() {
+    entryAmountLabel.textContent = `Amount (${state.mainCurrency})`;
+    transferAmountLabel.textContent = `Amount (${state.mainCurrency})`;
+    rateFromLabel.textContent = state.mainCurrency;
+    rateToLabel.textContent = state.altCurrency;
+    rateHint.textContent = `${state.altCurrency} equivalent shown below and in statements.`;
+    updateEntryPreview();
+    updateTransferPreview();
   }
 
   function renderEntries() {
@@ -145,7 +207,7 @@
   function updateEntryPreview() {
     const amount = C.parseAmount(entryAmount.value);
     if (!isFinite(amount) || amount < 0) {
-      entryArPreview.textContent = '= 0 Ar';
+      entryArPreview.textContent = `= 0 ${state.altCurrency}`;
       return;
     }
     entryArPreview.textContent = '= ' + formatAr(amount);
@@ -197,7 +259,7 @@
   function updateTransferPreview() {
     const amount = C.parseAmount(transferAmount.value);
     if (!isFinite(amount) || amount < 0) {
-      transferArPreview.textContent = '= 0 Ar';
+      transferArPreview.textContent = `= 0 ${state.altCurrency}`;
       return;
     }
     transferArPreview.textContent = '= ' + formatAr(amount);
@@ -244,6 +306,8 @@
   // ---------- Settings ----------
   function openSettingsDialog() {
     rateInput.value = String(state.rate);
+    mainCurrencyInput.value = state.mainCurrency;
+    altCurrencyInput.value = state.altCurrency;
     settingsError.textContent = '';
     openDialog(settingsDialog);
     rateInput.focus();
@@ -267,10 +331,11 @@
     }
 
     state.rate = C.normalizeRate(rate);
+    state.mainCurrency = C.normalizeCurrency(mainCurrencyInput.value, state.mainCurrency);
+    state.altCurrency = C.normalizeCurrency(altCurrencyInput.value, state.altCurrency);
     saveState();
     render();
-    updateEntryPreview();
-    updateTransferPreview();
+    renderCurrencyLabels();
     closeDialog(settingsDialog);
   });
 
@@ -312,7 +377,11 @@
   }
 
   function exportStatement(kind, options) {
-    const statement = E.buildStatement(state.entries, state.rate, options);
+    const settings = {
+      mainCurrency: state.mainCurrency,
+      altCurrency: state.altCurrency
+    };
+    const statement = E.buildStatement(state.entries, state.rate, Object.assign({}, options, settings));
     const isXlsx = kind === 'xlsx';
     const data = isXlsx ? E.buildXlsx(statement) : E.buildPdf(statement);
     const blob = new Blob([data], {
@@ -364,6 +433,7 @@
     get state() { return state; },
     render,
     renderEntries,
+    renderCurrencyLabels,
     openDialog,
     closeDialog,
     wireBackdropClose,
