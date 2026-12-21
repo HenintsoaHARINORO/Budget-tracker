@@ -5,8 +5,8 @@ A simple, offline-first budget manager. Everything is accumulated (no monthly re
 ## Features
 
 - **What's left** (main pot, all time)
-- **Spent today** with an average-daily-spending hint
-- **Daily spending alert**: when today's spending reaches 60% of your average daily spending (based on past days), the app shows a warning; at 100%+ it escalates
+- **Spent today** with an editable per-day **pocket** (what you brought outside)
+- **Daily pocket alert**: warning at 60% of today's pocket; once the pocket is fully used, the app says **You have used your pocket for today** (no negative/over-pocket balance). No pocket, no alert (pocket only)
 - **Savings** (separate pot)
 - **Top up** / **Add expense** (amount + optional note, date defaults to today)
 - **Move money** between Pot and Savings (both ways)

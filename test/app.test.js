@@ -393,65 +393,97 @@ test('entryList delete: keeps the entry when confirmation is declined', () => {
   assert.equal(app.el('leftMur').textContent, '50 MUR');
 });
 
-test('renderSpendAlert() shows average and hides alert when below 60%', () => {
+test('renderSpendAlert() shows pocket and hides alert when below 60%', () => {
+  const today = C.todayISO();
   const app = h({
     'budget.offline.v1': JSON.stringify({
       rate: 100,
+      dailyPockets: { [today]: 100 },
       entries: [
-        { id: 'p1', type: 'expense', amount: 100, note: '', date: '2026-12-18', createdAt: 1 },
-        { id: 't1', type: 'expense', amount: 50, note: '', date: C.todayISO(), createdAt: 2 }
+        { id: 't1', type: 'expense', amount: 50, note: '', date: today, createdAt: 2 }
       ]
     })
   });
-  assert.equal(app.el('todayAvgHint').textContent, 'Average daily spending: 100 MUR');
+  assert.equal(app.el('todayPocketHint').textContent, 'Pocket for today: 100 MUR');
+  assert.equal(app.el('todayPocketLeft').textContent, 'Left in pocket: 50 MUR');
   assert.equal(app.el('spendAlert').classList.contains('is-hidden'), true);
 });
 
-test('renderSpendAlert() shows warning at 60% of average daily spending', () => {
+test('renderSpendAlert() shows warning at 60% of today pocket', () => {
+  const today = C.todayISO();
   const app = h({
     'budget.offline.v1': JSON.stringify({
       rate: 100,
+      dailyPockets: { [today]: 100 },
       entries: [
-        { id: 'p1', type: 'expense', amount: 100, note: '', date: '2026-12-18', createdAt: 1 },
-        { id: 't1', type: 'expense', amount: 60, note: '', date: C.todayISO(), createdAt: 2 }
+        { id: 't1', type: 'expense', amount: 60, note: '', date: today, createdAt: 2 }
       ]
     })
   });
   assert.equal(app.el('spendAlert').classList.contains('is-hidden'), false);
   assert.equal(app.el('spendAlert').classList.contains('high'), false);
-  assert.match(app.el('spendAlertTitle').textContent, /Spending alert/);
+  assert.equal(app.el('spendAlertTitle').textContent, 'Pocket spending alert');
   assert.match(app.el('spendAlertText').textContent, /60 MUR today/);
   assert.match(app.el('spendAlertText').textContent, /60%/);
-  assert.match(app.el('spendAlertText').textContent, /100 MUR daily average/);
+  assert.match(app.el('spendAlertText').textContent, /100 MUR pocket/);
 });
 
-test('renderSpendAlert() shows high alert when spending reaches or passes average', () => {
+test('renderSpendAlert() says pocket used for today when spending reaches or passes today pocket', () => {
+  const today = C.todayISO();
   const app = h({
     'budget.offline.v1': JSON.stringify({
       rate: 100,
+      dailyPockets: { [today]: 100 },
       entries: [
-        { id: 'p1', type: 'expense', amount: 100, note: '', date: '2026-12-18', createdAt: 1 },
-        { id: 't1', type: 'expense', amount: 120, note: '', date: C.todayISO(), createdAt: 2 }
+        { id: 't1', type: 'expense', amount: 120, note: '', date: today, createdAt: 2 }
       ]
     })
   });
   assert.equal(app.el('spendAlert').classList.contains('is-hidden'), false);
   assert.equal(app.el('spendAlert').classList.contains('high'), true);
-  assert.match(app.el('spendAlertTitle').textContent, /limit passed/i);
-  assert.match(app.el('spendAlertText').textContent, /120%/);
+  assert.equal(app.el('spendAlertTitle').textContent, 'Pocket used for today');
+  assert.equal(app.el('spendAlertText').textContent, 'You have used your pocket for today.');
+  assert.equal(app.el('todayPocketLeft').textContent, 'No money left in pocket');
+  assert.equal(app.el('todayPocketLeft').classList.contains('empty'), true);
 });
 
-test('renderSpendAlert() uses no baseline message when there is no past spending', () => {
+test('renderSpendAlert() shows not-set message when there is no pocket for today', () => {
+  const today = C.todayISO();
   const app = h({
     'budget.offline.v1': JSON.stringify({
       rate: 100,
       entries: [
-        { id: 't1', type: 'expense', amount: 50, note: '', date: C.todayISO(), createdAt: 2 }
+        { id: 't1', type: 'expense', amount: 50, note: '', date: today, createdAt: 2 }
       ]
     })
   });
-  assert.equal(app.el('todayAvgHint').textContent, 'Average daily spending: no past spending yet');
+  assert.equal(app.el('todayPocketHint').textContent, 'Pocket for today: not set');
+  assert.equal(app.el('todayPocketLeft').textContent, 'Set what you brought outside to track spending easily.');
   assert.equal(app.el('spendAlert').classList.contains('is-hidden'), true);
+});
+
+test('pocket dialog sets, displays, and clears today pocket', () => {
+  const today = C.todayISO();
+  const app = h();
+
+  app.click('setPocketBtn');
+  assert.equal(app.el('pocketDialog').open, true);
+  assert.equal(app.el('pocketAmount').value, '');
+  assert.equal(app.el('pocketAmount').focused, true);
+
+  app.el('pocketAmount').value = '500';
+  app.submit(app.el('pocketForm'));
+  assert.equal(app.el('pocketDialog').open, false);
+  assert.equal(app.api.state.dailyPockets[today], 500);
+  assert.equal(app.el('todayPocketHint').textContent, 'Pocket for today: 500 MUR');
+  assert.equal(app.el('todayPocketLeft').textContent, 'Left in pocket: 500 MUR');
+  assert.equal(JSON.parse(app.storage.getItem('budget.offline.v1')).dailyPockets[today], 500);
+
+  app.click('setPocketBtn');
+  assert.equal(app.el('pocketAmount').value, '500');
+  app.click('clearPocket');
+  assert.equal(app.api.state.dailyPockets[today], undefined);
+  assert.equal(app.el('todayPocketHint').textContent, 'Pocket for today: not set');
 });
 
 test('settings changes apply live while typing and cancel restores previous values', () => {
