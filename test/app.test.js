@@ -46,13 +46,14 @@ test('renderEntries() shows an empty state when there are no entries', () => {
 test('renderEntries() lists entries newest-first and escapes user notes', () => {
   const app = h();
   app.addEntry('topup', 10, '<script>alert(1)</script>', '2026-12-18');
+  app.setPocket(3);
   app.addEntry('expense', 3, 'Lunch', C.todayISO());
   const html = app.el('entryList').innerHTML;
   assert.match(html, /Lunch/);
   assert.match(html, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
   assert.doesNotMatch(html, /<script>/);
   assert.ok(html.indexOf('Lunch') < html.indexOf('&lt;script&gt;'), 'today sorts first');
-  assert.equal(app.el('entryCount').textContent, '2 entries');
+  assert.equal(app.el('entryCount').textContent, '3 entries');
 });
 
 test('openDialog() uses showModal and closeDialog() closes', () => {
@@ -168,9 +169,10 @@ test('api.saveState() persists current state under the storage key', () => {
 test('api.computeTotals() reflects the live state', () => {
   const app = h();
   app.addEntry('topup', 100, '', C.todayISO());
+  app.setPocket(40);
   app.addEntry('expense', 40, '', C.todayISO());
   const t = app.api.computeTotals();
-  assert.equal(t.pot, 60);
+  assert.equal(t.pot, 60, 'pocket funding left the big pot once');
   assert.equal(t.spentToday, 40);
 });
 
@@ -181,10 +183,14 @@ test('api.formatAr() uses the live rate', () => {
   assert.equal(app.api.formatAr(2), '600 Ar');
 });
 
-test('entry submit: top up increases what is left, expense decreases it', () => {
+test('entry submit: top up funds the big pot, pocket funding leaves it once, expense stays in pocket', () => {
   const app = h();
   app.addEntry('topup', 100, 'Salary', C.todayISO());
   assert.equal(app.el('leftMur').textContent, '100 MUR');
+  assert.equal(app.el('todayMur').textContent, '0 MUR');
+
+  app.setPocket(30);
+  assert.equal(app.el('leftMur').textContent, '70 MUR');
   assert.equal(app.el('todayMur').textContent, '0 MUR');
 
   app.addEntry('expense', 30, 'Lunch', C.todayISO());
@@ -398,8 +404,8 @@ test('renderSpendAlert() shows pocket and hides alert when below 60%', () => {
   const app = h({
     'budget.offline.v1': JSON.stringify({
       rate: 100,
-      dailyPockets: { [today]: 100 },
       entries: [
+        { id: 'p1', type: 'to_pocket', amount: 100, note: 'Daily pocket', date: today, createdAt: 1 },
         { id: 't1', type: 'expense', amount: 50, note: '', date: today, createdAt: 2 }
       ]
     })
@@ -414,8 +420,8 @@ test('renderSpendAlert() shows warning at 60% of today pocket', () => {
   const app = h({
     'budget.offline.v1': JSON.stringify({
       rate: 100,
-      dailyPockets: { [today]: 100 },
       entries: [
+        { id: 'p1', type: 'to_pocket', amount: 100, note: 'Daily pocket', date: today, createdAt: 1 },
         { id: 't1', type: 'expense', amount: 60, note: '', date: today, createdAt: 2 }
       ]
     })
@@ -433,8 +439,8 @@ test('renderSpendAlert() says pocket used for today when spending reaches or pas
   const app = h({
     'budget.offline.v1': JSON.stringify({
       rate: 100,
-      dailyPockets: { [today]: 100 },
       entries: [
+        { id: 'p1', type: 'to_pocket', amount: 100, note: 'Daily pocket', date: today, createdAt: 1 },
         { id: 't1', type: 'expense', amount: 120, note: '', date: today, createdAt: 2 }
       ]
     })
@@ -462,7 +468,7 @@ test('renderSpendAlert() shows not-set message when there is no pocket for today
   assert.equal(app.el('spendAlert').classList.contains('is-hidden'), true);
 });
 
-test('pocket dialog sets, displays, and clears today pocket', () => {
+test('pocket dialog adds tranches, shows the total, and clears today pocket', () => {
   const today = C.todayISO();
   const app = h();
 
@@ -474,15 +480,23 @@ test('pocket dialog sets, displays, and clears today pocket', () => {
   app.el('pocketAmount').value = '500';
   app.submit(app.el('pocketForm'));
   assert.equal(app.el('pocketDialog').open, false);
-  assert.equal(app.api.state.dailyPockets[today], 500);
+  assert.equal(C.getPocketForDate(app.api.state, today), 500);
   assert.equal(app.el('todayPocketHint').textContent, 'Pocket for today: 500 MUR');
   assert.equal(app.el('todayPocketLeft').textContent, 'Left in pocket: 500 MUR');
-  assert.equal(JSON.parse(app.storage.getItem('budget.offline.v1')).dailyPockets[today], 500);
+  const saved = JSON.parse(app.storage.getItem('budget.offline.v1'));
+  assert.ok(saved.entries.some((e) => e.type === 'to_pocket' && e.date === today && e.amount === 500));
 
   app.click('setPocketBtn');
-  assert.equal(app.el('pocketAmount').value, '500');
+  assert.equal(app.el('pocketAmount').value, '', 'each save adds a new tranche');
+  app.el('pocketAmount').value = '250';
+  app.submit(app.el('pocketForm'));
+  assert.equal(C.getPocketForDate(app.api.state, today), 750);
+  assert.equal(app.el('todayPocketHint').textContent, 'Pocket for today: 750 MUR');
+
+  app.click('setPocketBtn');
   app.click('clearPocket');
-  assert.equal(app.api.state.dailyPockets[today], undefined);
+  assert.equal(C.getPocketForDate(app.api.state, today), null);
+  assert.equal(app.api.state.entries.some((e) => e.type === 'to_pocket' && e.date === today), false);
   assert.equal(app.el('todayPocketHint').textContent, 'Pocket for today: not set');
 });
 
@@ -543,4 +557,38 @@ test('currency dropdowns contain common currencies and update conversion immedia
   assert.equal(app.el('leftMur').textContent, '10 USD');
   assert.equal(app.el('leftAr').textContent, '9.2 EUR');
   assert.equal(app.el('ratePreview').textContent, 'Preview: 1 USD = 0.92 EUR');
+});
+
+test('expense submit is blocked until a new pocket is set', () => {
+  const app = h();
+  app.addEntry('topup', 1000, 'Salary', C.todayISO());
+
+  app.api.openEntryDialog('expense');
+  app.el('entryAmount').value = '10';
+  app.el('entryDate').value = C.todayISO();
+  app.submit(app.el('entryForm'));
+  assert.match(app.el('entryError').textContent, /Set a pocket/i);
+  assert.equal(app.el('entryDialog').open, true, 'dialog stays open with the error');
+  assert.equal(app.api.state.entries.length, 1, 'top up only');
+
+  app.setPocket(100);
+  assert.equal(app.el('leftMur').textContent, '900 MUR');
+
+  app.addEntry('expense', 100, 'Lunch', C.todayISO());
+  assert.equal(app.el('todayMur').textContent, '100 MUR');
+  assert.equal(app.el('leftMur').textContent, '900 MUR', 'expense does not touch the big pot');
+
+  const entriesBefore = app.api.state.entries.length;
+  app.api.openEntryDialog('expense');
+  app.el('entryAmount').value = '10';
+  app.el('entryNote').value = 'Taxi';
+  app.el('entryDate').value = C.todayISO();
+  app.submit(app.el('entryForm'));
+  assert.match(app.el('entryError').textContent, /new pocket/i);
+  assert.equal(app.api.state.entries.length, entriesBefore);
+
+  app.setPocket(100);
+  app.addEntry('expense', 10, 'Taxi', C.todayISO());
+  assert.equal(app.el('todayMur').textContent, '110 MUR');
+  assert.equal(app.el('leftMur').textContent, '800 MUR', 'new pocket is funded from the big pot once');
 });

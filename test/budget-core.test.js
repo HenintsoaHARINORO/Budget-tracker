@@ -21,7 +21,7 @@ const storageWith = (raw) => ({
 test('defaultState() returns an empty local-only state with the default rate', () => {
   const s = C.defaultState();
   assert.deepEqual(s, {
-    rate: 100, mainCurrency: 'MUR', altCurrency: 'Ar', entries: [], reportedDates: [], dailyPockets: {}
+    rate: 100, mainCurrency: 'MUR', altCurrency: 'Ar', entries: [], reportedDates: []
   });
   assert.notEqual(s.entries, C.defaultState().entries, 'fresh array each call');
 });
@@ -84,7 +84,7 @@ test('loadState() reads rate and filters invalid entries', () => {
 test('loadState() defaults entries when the field is not an array', () => {
   const loaded = C.loadState(storageWith(JSON.stringify({ rate: 50, entries: {} })));
   assert.deepEqual(loaded, {
-    rate: 50, mainCurrency: 'MUR', altCurrency: 'Ar', entries: [], reportedDates: [], dailyPockets: {}
+    rate: 50, mainCurrency: 'MUR', altCurrency: 'Ar', entries: [], reportedDates: []
   });
 });
 
@@ -204,15 +204,16 @@ test('computeTotals() derives pot, savings and spent-today correctly', () => {
     expenses: 25,
     toSavings: 30,
     fromSavings: 10,
+    toPocket: 0,
     spentToday: 20,
-    pot: 55,   // 100 - 25 - 30 + 10
+    pot: 80,   // 100 - 0 (expenses leave the big pot via to_pocket) - 30 + 10
     savings: 20 // 30 - 10
   });
 });
 
 test('computeTotals() handles an empty list', () => {
   assert.deepEqual(C.computeTotals([], '2026-12-19'), {
-    topups: 0, expenses: 0, toSavings: 0, fromSavings: 0,
+    topups: 0, expenses: 0, toSavings: 0, fromSavings: 0, toPocket: 0,
     spentToday: 0, pot: 0, savings: 0
   });
 });
@@ -222,12 +223,14 @@ test('typeLabel() maps each internal type to a human label', () => {
   assert.equal(C.typeLabel('topup'), 'Top up');
   assert.equal(C.typeLabel('to_savings'), 'To savings');
   assert.equal(C.typeLabel('from_savings'), 'From savings');
+  assert.equal(C.typeLabel('to_pocket'), 'To pocket');
   assert.equal(C.typeLabel('unknown'), 'Entry');
 });
 
 test('amountPrefix() uses minus for money leaving a pot', () => {
   assert.equal(C.amountPrefix('expense'), '− ');
   assert.equal(C.amountPrefix('to_savings'), '− ');
+  assert.equal(C.amountPrefix('to_pocket'), '− ');
   assert.equal(C.amountPrefix('topup'), '+ ');
   assert.equal(C.amountPrefix('from_savings'), '+ ');
 });
@@ -329,23 +332,7 @@ test('dailySpendAlert() defaults threshold to 60% and can report pocket mode', (
   assert.equal(pocket.mode, 'pocket');
 });
 
-test('normalizeDailyPockets() keeps valid dated amounts and drops junk', () => {
-  assert.deepEqual(C.normalizeDailyPockets({
-    '2026-12-19': '500',
-    '2026-12-20': 250.567,
-    '2026-12-21': -1,
-    '2026-12-22': 'bad',
-    'not-a-date': 10,
-    '2026-12-23': null
-  }), {
-    '2026-12-19': 500,
-    '2026-12-20': 250.57
-  });
-  assert.deepEqual(C.normalizeDailyPockets([]), {});
-  assert.deepEqual(C.normalizeDailyPockets(null), {});
-});
-
-test('getPocketForDate() and setPocketForDate() read and write one pocket per day', () => {
+test('getPocketForDate() and setPocketForDate() add tranches to a day and clear them all', () => {
   const state = C.defaultState();
   assert.equal(C.getPocketForDate(state, '2026-12-19'), null);
 
@@ -354,17 +341,60 @@ test('getPocketForDate() and setPocketForDate() read and write one pocket per da
   assert.equal(C.getPocketForDate(state, '2026-12-19'), 500);
   assert.equal(C.getPocketForDate(state, '2026-12-20'), 300.13);
   assert.equal(C.getPocketForDate(state, '2026-12-21'), null);
+  assert.equal(C.computeTotals(state.entries, '2026-12-19').pot, -800.13);
+  assert.equal(state.entries.filter((e) => e.type === 'to_pocket').length, 2);
+
+  C.setPocketForDate(state, '2026-12-19', 250);
+  assert.equal(C.getPocketForDate(state, '2026-12-19'), 750, "a new pocket adds to today's total");
+  assert.equal(state.entries.filter((e) => e.type === 'to_pocket').length, 3);
 
   C.setPocketForDate(state, '2026-12-19', null);
   assert.equal(C.getPocketForDate(state, '2026-12-19'), null);
-  assert.equal(C.getPocketForDate(state, '2026-12-20'), 300.13);
+  assert.equal(state.entries.filter((e) => e.type === 'to_pocket').length, 1);
 });
 
-test('loadState() reads saved daily pockets and ignores invalid ones', () => {
+test('loadState() reads saved to_pocket entries and drops invalid ones', () => {
   const loaded = C.loadState(storageWith(JSON.stringify({
     rate: 100,
-    entries: [],
-    dailyPockets: { '2026-12-19': 500, '2026-12-20': -5, bad: 10 }
+    entries: [
+      entry({ id: 'p1', type: 'to_pocket', amount: 500, date: '2026-12-19' }),
+      entry({ id: 'bad', type: 'to_pocket', amount: -5, date: '2026-12-20' })
+    ]
   })));
-  assert.deepEqual(loaded.dailyPockets, { '2026-12-19': 500 });
+  assert.equal(C.getPocketForDate(loaded, '2026-12-19'), 500);
+  assert.equal(C.getPocketForDate(loaded, '2026-12-20'), null);
+});
+
+test('setting a pocket funds it from the big pot once; expenses only reduce the pocket', () => {
+  const date = '2026-12-21';
+  const state = C.defaultState();
+  state.entries.push(C.makeEntry('topup', 1000, 'Salary', date, 'top1', 1));
+
+  C.setPocketForDate(state, date, 500);
+  assert.equal(C.getPocketForDate(state, date), 500);
+  assert.equal(C.computeTotals(state.entries, date).pot, 500);
+  assert.equal(C.computeTotals(state.entries, date).spentToday, 0);
+
+  state.entries.push(C.makeEntry('expense', 200, 'Lunch', date, 'exp1', 2));
+  const t = C.computeTotals(state.entries, date);
+  assert.equal(t.pot, 500, 'expense must not reduce the big pot again');
+  assert.equal(t.spentToday, 200);
+  assert.equal(C.pocketRemainingForDate(state, date), 300);
+});
+
+test('expenseBlockReason() blocks expenses without a pocket or once it is used up', () => {
+  const date = '2026-12-21';
+  const state = C.defaultState();
+  state.entries.push(C.makeEntry('topup', 1000, 'Salary', date, 'top1', 1));
+
+  assert.match(C.expenseBlockReason(state, date), /Set a pocket/);
+
+  C.setPocketForDate(state, date, 100);
+  assert.equal(C.expenseBlockReason(state, date), null);
+
+  state.entries.push(C.makeEntry('expense', 100, 'Lunch', date, 'exp1', 2));
+  assert.match(C.expenseBlockReason(state, date), /already used|new pocket/i);
+
+  C.setPocketForDate(state, date, 200);
+  assert.equal(C.expenseBlockReason(state, date), null);
 });

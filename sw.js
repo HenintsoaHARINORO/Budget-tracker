@@ -1,4 +1,4 @@
-const CACHE_NAME = 'budget-offline-v9';
+const CACHE_NAME = 'budget-offline-v10';
 const ASSETS = [
   './',
   './index.html',

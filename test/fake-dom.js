@@ -262,6 +262,12 @@ function makeAppHarness(Core, initialStorage) {
     submit(el('entryForm'));
   };
 
+  const setPocket = (amount, date) => {
+    click('setPocketBtn');
+    el('pocketAmount').value = String(amount);
+    submit(el('pocketForm'));
+  };
+
   const setDirection = (value) => {
     radios.to.checked = value === 'to_savings';
     radios.from.checked = value === 'from_savings';
@@ -291,6 +297,7 @@ function makeAppHarness(Core, initialStorage) {
     click,
     input,
     addEntry,
+    setPocket,
     setDirection,
     deleteEntryById,
     api: win.__budgetTest
