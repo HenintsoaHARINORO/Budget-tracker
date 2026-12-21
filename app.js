@@ -31,7 +31,8 @@
   const rateLabel = $('rateLabel');
   const entryList = $('entryList');
   const entryCount = $('entryCount');
-  const todayAvgHint = $('todayAvgHint');
+  const todayPocketHint = $('todayPocketHint');
+  const todayPocketLeft = $('todayPocketLeft');
   const spendAlert = $('spendAlert');
   const spendAlertTitle = $('spendAlertTitle');
   const spendAlertText = $('spendAlertText');
@@ -67,26 +68,50 @@
   const settingsError = $('settingsError');
   const reportStatus = $('reportStatus');
 
+  const pocketDialog = $('pocketDialog');
+  const pocketForm = $('pocketForm');
+  const pocketAmount = $('pocketAmount');
+  const pocketAmountLabel = $('pocketAmountLabel');
+  const pocketArPreview = $('pocketArPreview');
+  const pocketError = $('pocketError');
+
   let currentEntryType = 'expense';
 
   // ---------- Render ----------
   function computeSpendAlert() {
     const today = C.todayISO();
     const spentToday = C.computeTotals(state.entries, today).spentToday;
-    const averageDaily = C.averageDailySpending(state.entries, today);
+    const pocket = C.getPocketForDate(state, today);
     return {
       spentToday,
-      averageDaily,
-      alert: C.dailySpendAlert(spentToday, averageDaily, 0.6)
+      pocket,
+      alert: pocket !== null ? C.dailySpendAlert(spentToday, pocket, 0.6, 'pocket') : null
     };
   }
 
   function renderSpendAlert(info) {
     const data = info || computeSpendAlert();
-    if (todayAvgHint) {
-      todayAvgHint.textContent = data.averageDaily > 0
-        ? `Average daily spending: ${C.formatMur(data.averageDaily, state.mainCurrency)}`
-        : 'Average daily spending: no past spending yet';
+
+    if (todayPocketHint) {
+      todayPocketHint.textContent = data.pocket !== null
+        ? `Pocket for today: ${C.formatMur(data.pocket, state.mainCurrency)}`
+        : 'Pocket for today: not set';
+    }
+
+    if (todayPocketLeft) {
+      if (data.pocket === null) {
+        todayPocketLeft.textContent = 'Set what you brought outside to track spending easily.';
+        todayPocketLeft.classList.remove('empty');
+      } else {
+        const left = Math.max(0, C.round2(data.pocket - data.spentToday));
+        if (left === 0) {
+          todayPocketLeft.textContent = 'No money left in pocket';
+          todayPocketLeft.classList.add('empty');
+        } else {
+          todayPocketLeft.textContent = `Left in pocket: ${C.formatMur(left, state.mainCurrency)}`;
+          todayPocketLeft.classList.remove('empty');
+        }
+      }
     }
 
     if (!spendAlert || !spendAlertText || !spendAlertTitle) return;
@@ -101,11 +126,11 @@
     spendAlert.classList.remove('is-hidden');
     spendAlert.classList.toggle('high', a.level === 'high');
     spendAlertTitle.textContent = a.level === 'high'
-      ? 'Daily spending limit passed'
-      : 'Spending alert';
+      ? 'Pocket used for today'
+      : 'Pocket spending alert';
     spendAlertText.textContent = a.level === 'high'
-      ? `You spent ${C.formatMur(data.spentToday, state.mainCurrency)} today, which is ${a.percent}% of your ${C.formatMur(data.averageDaily, state.mainCurrency)} daily average.`
-      : `You spent ${C.formatMur(data.spentToday, state.mainCurrency)} today, which is ${a.percent}% of your ${C.formatMur(data.averageDaily, state.mainCurrency)} daily average. That has reached the ${a.thresholdPercent}% alert level.`;
+      ? 'You have used your pocket for today.'
+      : `You spent ${C.formatMur(data.spentToday, state.mainCurrency)} today, which is ${a.percent}% of your ${C.formatMur(data.pocket, state.mainCurrency)} pocket. That has reached the ${a.thresholdPercent}% alert level.`;
   }
 
   function render() {
@@ -127,12 +152,24 @@
   function renderCurrencyLabels() {
     entryAmountLabel.textContent = `Amount (${state.mainCurrency})`;
     transferAmountLabel.textContent = `Amount (${state.mainCurrency})`;
+    if (pocketAmountLabel) pocketAmountLabel.textContent = `Pocket amount (${state.mainCurrency})`;
     rateFromLabel.textContent = state.mainCurrency;
     rateToLabel.textContent = state.altCurrency;
     rateHint.textContent = `${state.altCurrency} equivalent shown below and in statements.`;
     updateRatePreview();
     updateEntryPreview();
     updateTransferPreview();
+    updatePocketPreview();
+  }
+
+  function updatePocketPreview() {
+    if (!pocketArPreview) return;
+    const amount = C.parseAmount(pocketAmount.value);
+    if (!isFinite(amount) || amount < 0) {
+      pocketArPreview.textContent = `= 0 ${state.altCurrency}`;
+      return;
+    }
+    pocketArPreview.textContent = '= ' + formatAr(amount);
   }
 
   function settingsValues() {
@@ -269,6 +306,54 @@
     saveState();
     render();
     closeDialog(entryDialog);
+  });
+
+  // ---------- Daily pocket ----------
+  function openPocketDialog() {
+    if (!pocketDialog) return;
+    const today = C.todayISO();
+    const current = C.getPocketForDate(state, today);
+    pocketAmount.value = current === null ? '' : String(current);
+    pocketError.textContent = '';
+    updatePocketPreview();
+    openDialog(pocketDialog);
+    pocketAmount.focus();
+  }
+
+  $('setPocketBtn').addEventListener('click', openPocketDialog);
+  $('closePocketDialog').addEventListener('click', () => closeDialog(pocketDialog));
+  $('cancelPocket').addEventListener('click', () => closeDialog(pocketDialog));
+  wireBackdropClose(pocketDialog);
+  pocketAmount.addEventListener('input', updatePocketPreview);
+
+  $('clearPocket').addEventListener('click', () => {
+    C.setPocketForDate(state, C.todayISO(), null);
+    saveState();
+    render();
+    closeDialog(pocketDialog);
+  });
+
+  pocketForm.addEventListener('submit', (event) => {
+    event.preventDefault();
+    pocketError.textContent = '';
+    const raw = pocketAmount.value.trim();
+    if (raw === '') {
+      C.setPocketForDate(state, C.todayISO(), null);
+      saveState();
+      render();
+      closeDialog(pocketDialog);
+      return;
+    }
+    const amount = C.parseAmount(raw);
+    if (!isFinite(amount) || amount < 0) {
+      pocketError.textContent = 'Enter a valid amount (0 or more).';
+      pocketAmount.focus();
+      return;
+    }
+    C.setPocketForDate(state, C.todayISO(), amount);
+    saveState();
+    render();
+    closeDialog(pocketDialog);
   });
 
   // ---------- Transfer ----------
@@ -511,6 +596,8 @@
     updateEntryPreview,
     openTransferDialog,
     updateTransferPreview,
+    openPocketDialog,
+    updatePocketPreview,
     openSettingsDialog,
     registerServiceWorker,
     saveState,

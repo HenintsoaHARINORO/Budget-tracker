@@ -168,6 +168,9 @@ function makeAppHarness(Core, initialStorage) {
     ['transferAmount', 'transferNote'].forEach((id) => el(id).reset());
     radios.to.checked = true;
   };
+  document.getElementById('pocketForm').reset = () => {
+    ['pocketAmount'].forEach((id) => el(id).reset());
+  };
 
   const transferForm = document.getElementById('transferForm');
   transferForm.querySelector = (selector) => {

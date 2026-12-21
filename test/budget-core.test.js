@@ -21,7 +21,7 @@ const storageWith = (raw) => ({
 test('defaultState() returns an empty local-only state with the default rate', () => {
   const s = C.defaultState();
   assert.deepEqual(s, {
-    rate: 100, mainCurrency: 'MUR', altCurrency: 'Ar', entries: [], reportedDates: []
+    rate: 100, mainCurrency: 'MUR', altCurrency: 'Ar', entries: [], reportedDates: [], dailyPockets: {}
   });
   assert.notEqual(s.entries, C.defaultState().entries, 'fresh array each call');
 });
@@ -84,7 +84,7 @@ test('loadState() reads rate and filters invalid entries', () => {
 test('loadState() defaults entries when the field is not an array', () => {
   const loaded = C.loadState(storageWith(JSON.stringify({ rate: 50, entries: {} })));
   assert.deepEqual(loaded, {
-    rate: 50, mainCurrency: 'MUR', altCurrency: 'Ar', entries: [], reportedDates: []
+    rate: 50, mainCurrency: 'MUR', altCurrency: 'Ar', entries: [], reportedDates: [], dailyPockets: {}
   });
 });
 
@@ -312,15 +312,59 @@ test('dailySpendAlert() returns null below 60% and an alert at or above 60%', ()
   assert.equal(C.dailySpendAlert(50, 0, 0.6), null);
 
   const warn = C.dailySpendAlert(60, 100, 0.6);
-  assert.deepEqual(warn, { ratio: 0.6, percent: 60, thresholdPercent: 60, level: 'warning' });
+  assert.deepEqual(warn, { ratio: 0.6, percent: 60, thresholdPercent: 60, level: 'warning', mode: 'average' });
 
   const high = C.dailySpendAlert(150, 100, 0.6);
   assert.equal(high.percent, 150);
   assert.equal(high.level, 'high');
 });
 
-test('dailySpendAlert() defaults threshold to 60%', () => {
+test('dailySpendAlert() defaults threshold to 60% and can report pocket mode', () => {
   const warn = C.dailySpendAlert(6, 10);
   assert.equal(warn.percent, 60);
   assert.equal(warn.thresholdPercent, 60);
+  assert.equal(warn.mode, 'average');
+
+  const pocket = C.dailySpendAlert(6, 10, 0.6, 'pocket');
+  assert.equal(pocket.mode, 'pocket');
+});
+
+test('normalizeDailyPockets() keeps valid dated amounts and drops junk', () => {
+  assert.deepEqual(C.normalizeDailyPockets({
+    '2026-12-19': '500',
+    '2026-12-20': 250.567,
+    '2026-12-21': -1,
+    '2026-12-22': 'bad',
+    'not-a-date': 10,
+    '2026-12-23': null
+  }), {
+    '2026-12-19': 500,
+    '2026-12-20': 250.57
+  });
+  assert.deepEqual(C.normalizeDailyPockets([]), {});
+  assert.deepEqual(C.normalizeDailyPockets(null), {});
+});
+
+test('getPocketForDate() and setPocketForDate() read and write one pocket per day', () => {
+  const state = C.defaultState();
+  assert.equal(C.getPocketForDate(state, '2026-12-19'), null);
+
+  C.setPocketForDate(state, '2026-12-19', 500);
+  C.setPocketForDate(state, '2026-12-20', '300.126');
+  assert.equal(C.getPocketForDate(state, '2026-12-19'), 500);
+  assert.equal(C.getPocketForDate(state, '2026-12-20'), 300.13);
+  assert.equal(C.getPocketForDate(state, '2026-12-21'), null);
+
+  C.setPocketForDate(state, '2026-12-19', null);
+  assert.equal(C.getPocketForDate(state, '2026-12-19'), null);
+  assert.equal(C.getPocketForDate(state, '2026-12-20'), 300.13);
+});
+
+test('loadState() reads saved daily pockets and ignores invalid ones', () => {
+  const loaded = C.loadState(storageWith(JSON.stringify({
+    rate: 100,
+    entries: [],
+    dailyPockets: { '2026-12-19': 500, '2026-12-20': -5, bad: 10 }
+  })));
+  assert.deepEqual(loaded.dailyPockets, { '2026-12-19': 500 });
 });

@@ -144,6 +144,43 @@ button {
   color: var(--muted);
 }
 
+.card-label-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.card-label-row .card-label {
+  margin-bottom: 8px;
+}
+
+.text-btn {
+  border: none;
+  background: none;
+  padding: 0;
+  margin: 0;
+  color: var(--accent);
+  font-size: 0.8rem;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.text-btn:hover {
+  color: var(--accent-ink);
+}
+
+.pocket-left.empty {
+  color: #b54a3c;
+  font-weight: 600;
+}
+
+.pocket-intro {
+  margin: 0;
+  color: #556665;
+}
+
 .card-value {
   margin: 0;
   font-size: 2.4rem;

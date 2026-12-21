@@ -27,7 +27,8 @@
       mainCurrency: DEFAULT_CURRENCY,
       altCurrency: DEFAULT_ALT_CURRENCY,
       entries: [],
-      reportedDates: []
+      reportedDates: [],
+      dailyPockets: {}
     };
   }
 
@@ -56,6 +57,47 @@
       && typeof e.note === 'string';
   }
 
+  function normalizeDailyPockets(value) {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+    const out = {};
+    for (const [date, amount] of Object.entries(value)) {
+      if (typeof date !== 'string' || !/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(date)) continue;
+      if (amount === null || amount === undefined || amount === '' || typeof amount === 'boolean') continue;
+      const n = Number(amount);
+      if (!isFinite(n) || n < 0) continue;
+      out[date] = round2(n);
+    }
+    return out;
+  }
+
+  function getPocketForDate(stateOrPockets, date) {
+    const pockets = stateOrPockets && stateOrPockets.dailyPockets
+      ? stateOrPockets.dailyPockets
+      : (stateOrPockets || {});
+    if (!date || typeof date !== 'string') return null;
+    const raw = pockets[date];
+    if (raw === undefined || raw === null || raw === '') return null;
+    const n = Number(raw);
+    if (!isFinite(n) || n < 0) return null;
+    return round2(n);
+  }
+
+  function setPocketForDate(state, date, amount) {
+    if (!state.dailyPockets || typeof state.dailyPockets !== 'object') state.dailyPockets = {};
+    if (!date || typeof date !== 'string') return state;
+    if (amount === null || amount === undefined || amount === '') {
+      delete state.dailyPockets[date];
+      return state;
+    }
+    const n = Number(amount);
+    if (!isFinite(n) || n < 0) {
+      delete state.dailyPockets[date];
+      return state;
+    }
+    state.dailyPockets[date] = round2(n);
+    return state;
+  }
+
   function loadState(storage) {
     try {
       const raw = storage.getItem(STORAGE_KEY);
@@ -69,7 +111,8 @@
         entries: Array.isArray(parsed.entries) ? parsed.entries.filter(isValidEntry) : [],
         reportedDates: Array.isArray(parsed.reportedDates)
           ? parsed.reportedDates.filter((d) => typeof d === 'string')
-          : []
+          : [],
+        dailyPockets: normalizeDailyPockets(parsed.dailyPockets)
       };
     } catch {
       return defaultState();
@@ -210,20 +253,22 @@
   }
 
   // Returns an alert object when today's spending reaches the threshold
-  // (default 60%) of the average daily spending. Returns null when there is
-  // no meaningful baseline or spending is below the threshold.
-  function dailySpendAlert(spentToday, averageDaily, thresholdRatio) {
+  // (default 60%) of the pocket (preferred) or average daily spending.
+  // Returns null when there is no meaningful baseline or spending is below
+  // the threshold.
+  function dailySpendAlert(spentToday, baselineAmount, thresholdRatio, mode) {
     const spent = Number(spentToday) || 0;
-    const average = Number(averageDaily) || 0;
+    const baseline = Number(baselineAmount) || 0;
     const threshold = typeof thresholdRatio === 'number' ? thresholdRatio : 0.6;
-    if (average <= 0 || spent <= 0) return null;
-    const ratio = spent / average;
+    if (baseline <= 0 || spent <= 0) return null;
+    const ratio = spent / baseline;
     if (ratio < threshold) return null;
     return {
       ratio,
       percent: Math.round(ratio * 100),
       thresholdPercent: Math.round(threshold * 100),
-      level: ratio >= 1 ? 'high' : 'warning'
+      level: ratio >= 1 ? 'high' : 'warning',
+      mode: mode === 'pocket' ? 'pocket' : 'average'
     };
   }
 
@@ -296,6 +341,9 @@
     normalizeRate,
     normalizeCurrency,
     isValidEntry,
+    normalizeDailyPockets,
+    getPocketForDate,
+    setPocketForDate,
     loadState,
     saveState,
     uid,
