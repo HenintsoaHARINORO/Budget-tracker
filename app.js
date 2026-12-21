@@ -152,7 +152,7 @@
   function renderCurrencyLabels() {
     entryAmountLabel.textContent = `Amount (${state.mainCurrency})`;
     transferAmountLabel.textContent = `Amount (${state.mainCurrency})`;
-    if (pocketAmountLabel) pocketAmountLabel.textContent = `Pocket amount (${state.mainCurrency})`;
+    if (pocketAmountLabel) pocketAmountLabel.textContent = `Pocket to add (${state.mainCurrency})`;
     rateFromLabel.textContent = state.mainCurrency;
     rateToLabel.textContent = state.altCurrency;
     rateHint.textContent = `${state.altCurrency} equivalent shown below and in statements.`;
@@ -301,6 +301,14 @@
       entryDate.focus();
       return;
     }
+    if (currentEntryType === 'expense') {
+      const reason = C.expenseBlockReason(state, date);
+      if (reason) {
+        entryError.textContent = reason;
+        entryAmount.focus();
+        return;
+      }
+    }
 
     state.entries.push(C.makeEntry(currentEntryType, amount, note, date, C.uid()));
     saveState();
@@ -311,9 +319,7 @@
   // ---------- Daily pocket ----------
   function openPocketDialog() {
     if (!pocketDialog) return;
-    const today = C.todayISO();
-    const current = C.getPocketForDate(state, today);
-    pocketAmount.value = current === null ? '' : String(current);
+    pocketAmount.value = '';
     pocketError.textContent = '';
     updatePocketPreview();
     openDialog(pocketDialog);

@@ -22,7 +22,7 @@
 
   function potDelta(type) {
     if (type === 'topup' || type === 'from_savings') return 1;
-    if (type === 'expense' || type === 'to_savings') return -1;
+    if (type === 'to_pocket' || type === 'to_savings') return -1;
     return 0;
   }
 

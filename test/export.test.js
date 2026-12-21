@@ -30,16 +30,18 @@ const entry = (overrides) => Object.assign({
 
 const entries = () => [
   entry({ id: '1', type: 'topup', amount: 100, note: 'Salary', date: '2026-12-18', createdAt: 1 }),
-  entry({ id: '2', type: 'expense', amount: 30, note: 'Lunch', date: '2026-12-19', createdAt: 2 }),
-  entry({ id: '3', type: 'to_savings', amount: 20, note: 'Set aside', date: '2026-12-19', createdAt: 3 }),
-  entry({ id: '4', type: 'from_savings', amount: 5, date: '2026-12-20', createdAt: 4 })
+  entry({ id: '2', type: 'to_pocket', amount: 30, note: 'Daily pocket', date: '2026-12-19', createdAt: 2 }),
+  entry({ id: '3', type: 'expense', amount: 30, note: 'Lunch', date: '2026-12-19', createdAt: 3 }),
+  entry({ id: '4', type: 'to_savings', amount: 20, note: 'Set aside', date: '2026-12-19', createdAt: 4 }),
+  entry({ id: '5', type: 'from_savings', amount: 5, date: '2026-12-20', createdAt: 5 })
 ];
 
-test('potDelta() and savingsDelta() classify all four entry types', () => {
+test('potDelta() and savingsDelta() classify all entry types', () => {
   assert.equal(X.potDelta('topup'), 1);
   assert.equal(X.potDelta('from_savings'), 1);
-  assert.equal(X.potDelta('expense'), -1);
+  assert.equal(X.potDelta('to_pocket'), -1);
   assert.equal(X.potDelta('to_savings'), -1);
+  assert.equal(X.potDelta('expense'), 0, 'expenses leave the big pot when the pocket is funded');
   assert.equal(X.potDelta('other'), 0);
   assert.equal(X.savingsDelta('to_savings'), 1);
   assert.equal(X.savingsDelta('from_savings'), -1);
@@ -81,7 +83,7 @@ test('buildStatement() groups by day with bank-style opening/closing balances', 
   assert.equal(s.openingPot, 0);
   assert.equal(s.closingPot, 55);
   assert.equal(s.closingSavings, 15);
-  assert.equal(s.entryCount, 4);
+  assert.equal(s.entryCount, 5);
   assert.deepEqual(s.totals, { inflow: 105, outflow: 50, expenses: 30, saved: 20, net: 55 });
 });
 
@@ -91,7 +93,7 @@ test('buildStatement() applies from/to filters and carries in the opening balanc
   assert.equal(s.days[0].date, '2026-12-19');
   assert.equal(s.days[0].openingPot, 100, 'salary before the range becomes opening balance');
   assert.equal(s.days[0].closingPot, 50);
-  assert.equal(s.entryCount, 2);
+  assert.equal(s.entryCount, 3);
 });
 
 test('buildStatement() uses configured currency labels', () => {

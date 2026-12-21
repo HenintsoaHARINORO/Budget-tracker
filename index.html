@@ -39,7 +39,7 @@
           <article class="card card-pocket">
             <div class="card-label-row">
               <p class="card-label">Spent today</p>
-              <button type="button" class="text-btn" id="setPocketBtn">Set pocket</button>
+              <button type="button" class="text-btn" id="setPocketBtn">Add pocket</button>
             </div>
             <p class="card-value small" id="todayMur">0 MUR</p>
             <p class="card-sub" id="todayAr">0 Ar</p>
@@ -187,13 +187,13 @@
   <dialog class="dialog" id="pocketDialog">
     <form method="dialog" class="dialog-form" id="pocketForm">
       <div class="dialog-head">
-        <h2>Today's pocket</h2>
+        <h2>Add to today's pocket</h2>
         <button type="button" class="icon-btn close-btn" id="closePocketDialog" aria-label="Close">✕</button>
       </div>
       <div class="dialog-body">
-        <p class="field-hint pocket-intro">Set how much you brought outside today. The alert will warn you at 60% of this amount.</p>
+        <p class="field-hint pocket-intro">Add the cash you brought outside. Each save adds to today's pocket; the alert warns at 60% of the total.</p>
         <label class="field">
-          <span id="pocketAmountLabel">Pocket amount (MUR)</span>
+          <span id="pocketAmountLabel">Pocket to add (MUR)</span>
           <input type="number" id="pocketAmount" min="0" step="0.01" inputmode="decimal" placeholder="e.g. 500">
           <span class="field-hint" id="pocketArPreview">= 0 Ar</span>
         </label>

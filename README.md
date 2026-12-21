@@ -5,10 +5,10 @@ A simple, offline-first budget manager. Everything is accumulated (no monthly re
 ## Features
 
 - **What's left** (main pot, all time)
-- **Spent today** with an editable per-day **pocket** (what you brought outside)
-- **Daily pocket alert**: warning at 60% of today's pocket; once the pocket is fully used, the app says **You have used your pocket for today** (no negative/over-pocket balance). No pocket, no alert (pocket only)
+- **Spent today** with an additive per-day **pocket** (cash brought outside). Adding a pocket moves that money out of the big pot once; expenses then reduce only the pocket
+- **Daily pocket alert**: warning at 60% of today's pocket; once the pocket is fully used, expenses are blocked until you **add another pocket**, and the app says **You have used your pocket for today**
 - **Savings** (separate pot)
-- **Top up** / **Add expense** (amount + optional note, date defaults to today)
+- **Top up** / **Add expense** (expense needs a pocket with money left; top ups are always allowed)
 - **Move money** between Pot and Savings (both ways)
 - Configurable currencies in Settings (main currency + equivalent currency), not fixed to MUR
 - Editable conversion rate in Settings (default: `1 MUR = 100 Ar`)

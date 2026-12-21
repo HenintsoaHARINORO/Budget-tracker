@@ -19,7 +19,7 @@
   const DEFAULT_RATE = 100; // 1 MUR = 100 Ar by default
   const DEFAULT_CURRENCY = 'MUR';
   const DEFAULT_ALT_CURRENCY = 'Ar';
-  const VALID_TYPES = ['expense', 'topup', 'to_savings', 'from_savings'];
+  const VALID_TYPES = ['expense', 'topup', 'to_savings', 'from_savings', 'to_pocket'];
 
   function defaultState() {
     return {
@@ -27,8 +27,7 @@
       mainCurrency: DEFAULT_CURRENCY,
       altCurrency: DEFAULT_ALT_CURRENCY,
       entries: [],
-      reportedDates: [],
-      dailyPockets: {}
+      reportedDates: []
     };
   }
 
@@ -57,44 +56,54 @@
       && typeof e.note === 'string';
   }
 
-  function normalizeDailyPockets(value) {
-    if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
-    const out = {};
-    for (const [date, amount] of Object.entries(value)) {
-      if (typeof date !== 'string' || !/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(date)) continue;
-      if (amount === null || amount === undefined || amount === '' || typeof amount === 'boolean') continue;
-      const n = Number(amount);
+  // A pocket is funded by moving money out of the big pot into a dated
+  // `to_pocket` entry. Expenses never reduce the big pot directly: they only
+  // consume that day's pocket.
+  function getPocketForDate(state, date) {
+    if (!state || !date || typeof date !== 'string') return null;
+    let total = 0;
+    let found = false;
+    for (const e of state.entries || []) {
+      if (!e || e.type !== 'to_pocket' || e.date !== date) continue;
+      const n = Number(e.amount);
       if (!isFinite(n) || n < 0) continue;
-      out[date] = round2(n);
+      total += n;
+      found = true;
     }
-    return out;
+    return found ? round2(total) : null;
   }
 
-  function getPocketForDate(stateOrPockets, date) {
-    const pockets = stateOrPockets && stateOrPockets.dailyPockets
-      ? stateOrPockets.dailyPockets
-      : (stateOrPockets || {});
-    if (!date || typeof date !== 'string') return null;
-    const raw = pockets[date];
-    if (raw === undefined || raw === null || raw === '') return null;
-    const n = Number(raw);
-    if (!isFinite(n) || n < 0) return null;
-    return round2(n);
+  function pocketRemainingForDate(state, date) {
+    const pocket = getPocketForDate(state, date);
+    if (pocket === null) return null;
+    const spent = computeTotals(state.entries, date).spentToday;
+    return Math.max(0, round2(pocket - spent));
+  }
+
+  function expenseBlockReason(state, date) {
+    const pocket = getPocketForDate(state, date);
+    if (pocket === null) return 'Set a pocket for this date before adding an expense.';
+    if (pocketRemainingForDate(state, date) === 0) {
+      return 'Pocket already used for today. Set a new pocket to add more expenses.';
+    }
+    return null;
   }
 
   function setPocketForDate(state, date, amount) {
-    if (!state.dailyPockets || typeof state.dailyPockets !== 'object') state.dailyPockets = {};
-    if (!date || typeof date !== 'string') return state;
-    if (amount === null || amount === undefined || amount === '') {
-      delete state.dailyPockets[date];
+    if (!state || !date || typeof date !== 'string') return state;
+    if (!Array.isArray(state.entries)) state.entries = [];
+
+    let n = null;
+    if (amount !== null && amount !== undefined && amount !== '') {
+      const parsed = Number(amount);
+      if (isFinite(parsed) && parsed >= 0) n = round2(parsed);
+    }
+    if (n === null) {
+      state.entries = state.entries.filter((e) => !e || e.type !== 'to_pocket' || e.date !== date);
       return state;
     }
-    const n = Number(amount);
-    if (!isFinite(n) || n < 0) {
-      delete state.dailyPockets[date];
-      return state;
-    }
-    state.dailyPockets[date] = round2(n);
+    // Each save adds another tranche to that day's pocket. Use `null` to clear.
+    state.entries.push(makeEntry('to_pocket', n, 'Daily pocket', date, uid(), Date.now()));
     return state;
   }
 
@@ -111,8 +120,7 @@
         entries: Array.isArray(parsed.entries) ? parsed.entries.filter(isValidEntry) : [],
         reportedDates: Array.isArray(parsed.reportedDates)
           ? parsed.reportedDates.filter((d) => typeof d === 'string')
-          : [],
-        dailyPockets: normalizeDailyPockets(parsed.dailyPockets)
+          : []
       };
     } catch {
       return defaultState();
@@ -206,6 +214,7 @@
     let expenses = 0;
     let toSavings = 0;
     let fromSavings = 0;
+    let toPocket = 0;
     let spentToday = 0;
 
     for (const e of entries || []) {
@@ -216,6 +225,7 @@
         if (e.date === today) spentToday += amt;
       } else if (e.type === 'to_savings') toSavings += amt;
       else if (e.type === 'from_savings') fromSavings += amt;
+      else if (e.type === 'to_pocket') toPocket += amt;
     }
 
     return {
@@ -223,8 +233,9 @@
       expenses,
       toSavings,
       fromSavings,
+      toPocket,
       spentToday,
-      pot: topups - expenses - toSavings + fromSavings,
+      pot: topups - toPocket - toSavings + fromSavings,
       savings: toSavings - fromSavings
     };
   }
@@ -278,12 +289,13 @@
       case 'topup': return 'Top up';
       case 'to_savings': return 'To savings';
       case 'from_savings': return 'From savings';
+      case 'to_pocket': return 'To pocket';
       default: return 'Entry';
     }
   }
 
   function amountPrefix(type) {
-    return (type === 'expense' || type === 'to_savings') ? '− ' : '+ ';
+    return (type === 'expense' || type === 'to_savings' || type === 'to_pocket') ? '− ' : '+ ';
   }
 
   function sortEntries(entries) {
@@ -341,8 +353,9 @@
     normalizeRate,
     normalizeCurrency,
     isValidEntry,
-    normalizeDailyPockets,
     getPocketForDate,
+    pocketRemainingForDate,
+    expenseBlockReason,
     setPocketForDate,
     loadState,
     saveState,
