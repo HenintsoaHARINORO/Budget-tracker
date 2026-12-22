@@ -333,7 +333,11 @@
   pocketAmount.addEventListener('input', updatePocketPreview);
 
   $('clearPocket').addEventListener('click', () => {
-    C.setPocketForDate(state, C.todayISO(), null);
+    const err = C.setPocketForDate(state, C.todayISO(), null);
+    if (err) {
+      pocketError.textContent = err;
+      return;
+    }
     saveState();
     render();
     closeDialog(pocketDialog);
@@ -344,7 +348,8 @@
     pocketError.textContent = '';
     const raw = pocketAmount.value.trim();
     if (raw === '') {
-      C.setPocketForDate(state, C.todayISO(), null);
+      const err = C.setPocketForDate(state, C.todayISO(), null);
+      if (err) { pocketError.textContent = err; return; }
       saveState();
       render();
       closeDialog(pocketDialog);
@@ -356,7 +361,18 @@
       pocketAmount.focus();
       return;
     }
-    C.setPocketForDate(state, C.todayISO(), amount);
+    const fundError = C.pocketFundError(state, amount);
+    if (fundError) {
+      pocketError.textContent = fundError;
+      pocketAmount.focus();
+      return;
+    }
+    const err = C.setPocketForDate(state, C.todayISO(), amount);
+    if (err) {
+      pocketError.textContent = err;
+      pocketAmount.focus();
+      return;
+    }
     saveState();
     render();
     closeDialog(pocketDialog);

@@ -206,7 +206,7 @@ test('computeTotals() derives pot, savings and spent-today correctly', () => {
     fromSavings: 10,
     toPocket: 0,
     spentToday: 20,
-    pot: 80,   // 100 - 0 (expenses leave the big pot via to_pocket) - 30 + 10
+    pot: 55,   // legacy (no to_pocket): 100 - 25 (unfunded expenses) - 30 + 10
     savings: 20 // 30 - 10
   });
 });
@@ -334,6 +334,7 @@ test('dailySpendAlert() defaults threshold to 60% and can report pocket mode', (
 
 test('getPocketForDate() and setPocketForDate() add tranches to a day and clear them all', () => {
   const state = C.defaultState();
+  state.entries.push(C.makeEntry('topup', 2000, 'Seed', '2026-12-01', 'seed', 1));
   assert.equal(C.getPocketForDate(state, '2026-12-19'), null);
 
   C.setPocketForDate(state, '2026-12-19', 500);
@@ -341,7 +342,7 @@ test('getPocketForDate() and setPocketForDate() add tranches to a day and clear 
   assert.equal(C.getPocketForDate(state, '2026-12-19'), 500);
   assert.equal(C.getPocketForDate(state, '2026-12-20'), 300.13);
   assert.equal(C.getPocketForDate(state, '2026-12-21'), null);
-  assert.equal(C.computeTotals(state.entries, '2026-12-19').pot, -800.13);
+  assert.equal(C.computeTotals(state.entries, '2026-12-19').pot, 1199.87);
   assert.equal(state.entries.filter((e) => e.type === 'to_pocket').length, 2);
 
   C.setPocketForDate(state, '2026-12-19', 250);
@@ -397,4 +398,150 @@ test('expenseBlockReason() blocks expenses without a pocket or once it is used u
 
   C.setPocketForDate(state, date, 200);
   assert.equal(C.expenseBlockReason(state, date), null);
+});
+
+test('pocketFundError() and setPocketForDate() refuse a pocket larger than the pot', () => {
+  const date = '2026-12-21';
+  const state = C.defaultState();
+  state.entries.push(C.makeEntry('topup', 100, 'Salary', date, 'top1', 1));
+
+  assert.equal(C.pocketFundError(state, 100), null);
+  assert.match(C.pocketFundError(state, 101), /Not enough in your pot/);
+
+  assert.match(C.setPocketForDate(state, date, 101), /Not enough in your pot/);
+  assert.equal(C.getPocketForDate(state, date), null, 'no pocket created');
+  assert.equal(state.entries.filter((e) => e.type === 'to_pocket').length, 0);
+
+  assert.equal(C.setPocketForDate(state, date, 100), null);
+  assert.equal(C.getPocketForDate(state, date), 100);
+});
+
+test('pocket funding limit uses current available pot (after other pockets/savings)', () => {
+  const date = '2026-12-21';
+  const state = C.defaultState();
+  state.entries.push(C.makeEntry('topup', 1000, 'Salary', date, 'top1', 1));
+  state.entries.push(C.makeEntry('to_savings', 200, '', date, 'sav1', 2));
+  state.entries.push(C.makeEntry('to_pocket', 300, 'Daily pocket', date, 'p1', 3));
+  // pot left = 1000 - 200 - 300 = 500
+  assert.equal(C.computeTotals(state.entries, date).pot, 500);
+  assert.match(C.pocketFundError(state, 501), /Not enough in your pot/);
+  assert.equal(C.pocketFundError(state, 500), null);
+
+  assert.match(C.setPocketForDate(state, date, 501), /Not enough in your pot/);
+  assert.equal(C.getPocketForDate(state, date), 300, 'existing pocket unchanged');
+  assert.equal(C.setPocketForDate(state, date, 500), null);
+  assert.equal(C.getPocketForDate(state, date), 800);
+  assert.equal(C.computeTotals(state.entries, date).pot, 0);
+});
+
+test('legacy entries without to_pocket keep pot deducted by expenses (regression)', () => {
+  // Pre-26019ec data: expenses reduced the pot directly; there were no to_pocket entries.
+  const entries = [
+    entry({ id: '1', type: 'topup', amount: 1000, date: '2026-12-01' }),
+    entry({ id: '2', type: 'expense', amount: 200, date: '2026-12-01' }),
+    entry({ id: '3', type: 'expense', amount: 150, date: '2026-12-02' }),
+    entry({ id: '4', type: 'to_savings', amount: 100, date: '2026-12-02' })
+  ];
+  const t = C.computeTotals(entries, '2026-12-02');
+  assert.equal(t.pot, 550, 'legacy pot = topups - expenses - toSavings + fromSavings');
+  assert.equal(t.savings, 100);
+  assert.equal(t.spentToday, 150);
+  assert.equal(t.toPocket, 0);
+});
+
+test('legacy storage shape (old dailyPockets field, no to_pocket entries) loads with correct pot', () => {
+  const raw = JSON.stringify({
+    rate: 100,
+    mainCurrency: 'MUR',
+    altCurrency: 'Ar',
+    entries: [
+      { id: '1', type: 'topup', amount: 1000, note: 'Salary', date: '2026-12-01', createdAt: 1 },
+      { id: '2', type: 'expense', amount: 200, note: 'Lunch', date: '2026-12-01', createdAt: 2 },
+      { id: '3', type: 'expense', amount: 150, note: 'Taxi', date: '2026-12-02', createdAt: 3 },
+      { id: '4', type: 'to_savings', amount: 100, note: '', date: '2026-12-02', createdAt: 4 }
+    ],
+    reportedDates: ['2026-12-01'],
+    dailyPockets: { '2026-12-01': 300 }
+  });
+  const loaded = C.loadState(storageWith(raw));
+  assert.equal(loaded.dailyPockets, undefined, 'old field is not carried into state');
+  const t = C.computeTotals(loaded.entries, '2026-12-02');
+  assert.equal(t.pot, 550);
+  assert.deepEqual(loaded.reportedDates, ['2026-12-01']);
+});
+
+test('mixed legacy and pocket-funded entries do not double-deduct funded expenses', () => {
+  const entries = [
+    // legacy day (no pocket funding)
+    entry({ id: 'l1', type: 'topup', amount: 1000, date: '2026-12-01' }),
+    entry({ id: 'l2', type: 'expense', amount: 200, date: '2026-12-01' }),
+    // new-model day (pocket funded, then spent within pocket)
+    entry({ id: 'n1', type: 'to_pocket', amount: 300, date: '2026-12-02' }),
+    entry({ id: 'n2', type: 'expense', amount: 120, date: '2026-12-02' })
+  ];
+  const t = C.computeTotals(entries, '2026-12-02');
+  // 1000 - 200 (legacy unfunded) - 300 (funded pocket) = 500; the 120 expense must NOT deduct again
+  assert.equal(t.pot, 500);
+  assert.equal(t.spentToday, 120);
+  assert.equal(t.toPocket, 300);
+  assert.equal(t.expenses, 320);
+});
+
+test('pocket-funded day: expenses within pocket never reduce pot (new model)', () => {
+  const entries = [
+    entry({ id: '1', type: 'topup', amount: 1000, date: '2026-12-01' }),
+    entry({ id: '2', type: 'to_pocket', amount: 400, date: '2026-12-01' }),
+    entry({ id: '3', type: 'expense', amount: 150, date: '2026-12-01' }),
+    entry({ id: '4', type: 'expense', amount: 50, date: '2026-12-01' })
+  ];
+  const t = C.computeTotals(entries, '2026-12-01');
+  assert.equal(t.pot, 600, 'only pocket funding leaves the pot');
+  assert.equal(t.spentToday, 200);
+});
+
+test('over-spent day (defensive) only deducts unfunded excess once', () => {
+  // Should not happen via UI, but data may be inconsistent.
+  const entries = [
+    entry({ id: '1', type: 'topup', amount: 1000, date: '2026-12-01' }),
+    entry({ id: '2', type: 'to_pocket', amount: 100, date: '2026-12-01' }),
+    entry({ id: '3', type: 'expense', amount: 200, date: '2026-12-01' })
+  ];
+  const t = C.computeTotals(entries, '2026-12-01');
+  // funded 100, spent 200 => unfunded excess 100; pot = 1000 - 100(pocket) - 100(excess) = 800
+  assert.equal(t.pot, 800);
+  assert.equal(t.spentToday, 200);
+});
+
+test('clearing a pocket refunds unused reserved money while keeping spent amount deducted (hybrid compat)', () => {
+  const state = C.defaultState();
+  const date = '2026-12-01';
+  state.entries.push(C.makeEntry('topup', 1000, 'Salary', date, 't1', 1));
+  C.setPocketForDate(state, date, 300);
+  state.entries.push(C.makeEntry('expense', 200, 'Lunch', date, 'e1', 2));
+  assert.equal(C.computeTotals(state.entries, date).pot, 700);
+
+  C.setPocketForDate(state, date, null); // clear
+  const t = C.computeTotals(state.entries, date);
+  assert.equal(t.toPocket, 0);
+  assert.equal(t.pot, 800, 'unused 100 returns to pot; spent 200 stays deducted');
+  assert.equal(t.spentToday, 200);
+});
+
+test('multiple pocket tranches across days and same day accumulate correctly', () => {
+  const state = C.defaultState();
+  state.entries.push(C.makeEntry('topup', 2000, 'Salary', '2026-12-01', 't1', 1));
+  C.setPocketForDate(state, '2026-12-01', 200);
+  C.setPocketForDate(state, '2026-12-01', 100); // second tranche same day
+  C.setPocketForDate(state, '2026-12-02', 150);
+  state.entries.push(C.makeEntry('expense', 250, 'Food', '2026-12-01', 'e1', 2));
+  state.entries.push(C.makeEntry('expense', 50, 'Taxi', '2026-12-02', 'e2', 3));
+
+  assert.equal(C.getPocketForDate(state, '2026-12-01'), 300);
+  assert.equal(C.getPocketForDate(state, '2026-12-02'), 150);
+  const t1 = C.computeTotals(state.entries, '2026-12-01');
+  assert.equal(t1.pot, 1550, '2000 - 300 - 150');
+  assert.equal(t1.spentToday, 250);
+  const t2 = C.computeTotals(state.entries, '2026-12-02');
+  assert.equal(t2.pot, 1550);
+  assert.equal(t2.spentToday, 50);
 });

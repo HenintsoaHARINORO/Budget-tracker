@@ -89,8 +89,17 @@
     return null;
   }
 
+  function pocketFundError(state, amount) {
+    if (amount === null || amount === undefined || amount === '') return null;
+    const n = Number(amount);
+    if (!isFinite(n) || n < 0) return null;
+    const pot = computeTotals(state.entries, todayISO()).pot;
+    if (n > pot) return 'Not enough in your pot for this pocket.';
+    return null;
+  }
+
   function setPocketForDate(state, date, amount) {
-    if (!state || !date || typeof date !== 'string') return state;
+    if (!state || !date || typeof date !== 'string') return 'Invalid pocket date.';
     if (!Array.isArray(state.entries)) state.entries = [];
 
     let n = null;
@@ -100,11 +109,13 @@
     }
     if (n === null) {
       state.entries = state.entries.filter((e) => !e || e.type !== 'to_pocket' || e.date !== date);
-      return state;
+      return null;
     }
+    const fundError = pocketFundError(state, n);
+    if (fundError) return fundError;
     // Each save adds another tranche to that day's pocket. Use `null` to clear.
     state.entries.push(makeEntry('to_pocket', n, 'Daily pocket', date, uid(), Date.now()));
-    return state;
+    return null;
   }
 
   function loadState(storage) {
@@ -216,6 +227,8 @@
     let fromSavings = 0;
     let toPocket = 0;
     let spentToday = 0;
+    const spentByDate = Object.create(null);
+    const pocketByDate = Object.create(null);
 
     for (const e of entries || []) {
       const amt = Number(e.amount) || 0;
@@ -223,9 +236,29 @@
       else if (e.type === 'expense') {
         expenses += amt;
         if (e.date === today) spentToday += amt;
+        if (typeof e.date === 'string' && e.date) {
+          spentByDate[e.date] = (spentByDate[e.date] || 0) + amt;
+        }
       } else if (e.type === 'to_savings') toSavings += amt;
       else if (e.type === 'from_savings') fromSavings += amt;
-      else if (e.type === 'to_pocket') toPocket += amt;
+      else if (e.type === 'to_pocket') {
+        toPocket += amt;
+        if (typeof e.date === 'string' && e.date) {
+          pocketByDate[e.date] = (pocketByDate[e.date] || 0) + amt;
+        }
+      }
+    }
+
+    // Backward compat: before pockets existed, expenses reduced the pot directly.
+    // After pockets, money leaves the pot when the pocket is funded (`to_pocket`).
+    // For legacy/unfunded spending (no pocket for that day, or overspend beyond the
+    // pocket), deduct only the unfunded excess so we never double-deduct funded expenses.
+    let unfundedExpenses = 0;
+    const dates = new Set(Object.keys(spentByDate).concat(Object.keys(pocketByDate)));
+    for (const date of dates) {
+      const spent = spentByDate[date] || 0;
+      const pocket = pocketByDate[date] || 0;
+      unfundedExpenses += Math.max(0, spent - pocket);
     }
 
     return {
@@ -235,8 +268,8 @@
       fromSavings,
       toPocket,
       spentToday,
-      pot: topups - toPocket - toSavings + fromSavings,
-      savings: toSavings - fromSavings
+      pot: round2(topups - toPocket - toSavings + fromSavings - unfundedExpenses),
+      savings: round2(toSavings - fromSavings)
     };
   }
 
@@ -356,6 +389,7 @@
     getPocketForDate,
     pocketRemainingForDate,
     expenseBlockReason,
+    pocketFundError,
     setPocketForDate,
     loadState,
     saveState,

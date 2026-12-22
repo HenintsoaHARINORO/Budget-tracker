@@ -471,6 +471,7 @@ test('renderSpendAlert() shows not-set message when there is no pocket for today
 test('pocket dialog adds tranches, shows the total, and clears today pocket', () => {
   const today = C.todayISO();
   const app = h();
+  app.addEntry('topup', 1000, 'Salary', today);
 
   app.click('setPocketBtn');
   assert.equal(app.el('pocketDialog').open, true);
@@ -591,4 +592,22 @@ test('expense submit is blocked until a new pocket is set', () => {
   app.addEntry('expense', 10, 'Taxi', C.todayISO());
   assert.equal(app.el('todayMur').textContent, '110 MUR');
   assert.equal(app.el('leftMur').textContent, '800 MUR', 'new pocket is funded from the big pot once');
+});
+
+test('pocket submit refuses an amount larger than the pot', () => {
+  const today = C.todayISO();
+  const app = h();
+  app.addEntry('topup', 100, 'Salary', today);
+  assert.equal(app.el('leftMur').textContent, '100 MUR');
+
+  app.setPocket(101);
+  assert.match(app.el('pocketError').textContent, /Not enough in your pot/);
+  assert.equal(app.el('pocketDialog').open, true, 'dialog stays open with the error');
+  assert.equal(C.getPocketForDate(app.api.state, today), null, 'no pocket created');
+  assert.equal(app.el('leftMur').textContent, '100 MUR', 'big pot unchanged');
+
+  app.setPocket(100);
+  assert.equal(app.el('pocketDialog').open, false);
+  assert.equal(C.getPocketForDate(app.api.state, today), 100);
+  assert.equal(app.el('leftMur').textContent, '0 MUR');
 });

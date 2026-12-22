@@ -37,7 +37,7 @@ function makeSW(options) {
   const caches = {
     open(name) { return Promise.resolve(cache); },
     match(request) { return Promise.resolve(cache.match(request)); },
-    keys() { return Promise.resolve(options.cacheNames || ['budget-offline-v10', 'budget-offline-v9', 'old-cache']); },
+    keys() { return Promise.resolve(options.cacheNames || ['budget-offline-v11', 'budget-offline-v10', 'old-cache']); },
     delete(name) { deleted.push(name); return Promise.resolve(true); }
   };
 
@@ -110,7 +110,7 @@ test('activate deletes stale caches and claims clients', async () => {
   sw.dispatch('activate', { waitUntil(p) { done = p; } });
   await done;
 
-  assert.deepEqual(sw.deleted, ['budget-offline-v9', 'old-cache']);
+  assert.deepEqual(sw.deleted, ['budget-offline-v10', 'old-cache']);
   assert.equal(sw.claimed.length, 1);
 });
 
