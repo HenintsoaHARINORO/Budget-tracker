@@ -13,6 +13,25 @@ function yesterdayISO() {
   return C.todayISO(d);
 }
 
+test('render() returns yesterday\'s unused pocket to the pot on a new day', () => {
+  const today = C.todayISO();
+  const yesterday = yesterdayISO();
+  const app = h({
+    'budget.offline.v1': JSON.stringify({
+      rate: 100,
+      entries: [
+        { id: 't1', type: 'topup', amount: 100, note: 'Salary', date: yesterday, createdAt: 1 },
+        { id: 'p1', type: 'to_pocket', amount: 60, note: 'Daily pocket', date: yesterday, createdAt: 2 },
+        { id: 'e1', type: 'expense', amount: 25, note: 'Lunch', date: yesterday, createdAt: 3 }
+      ]
+    })
+  });
+  assert.equal(C.getPocketForDate(app.api.state, today), null);
+  assert.equal(app.el('leftMur').textContent, '75 MUR', '100 - 25 spent; unused 35 returns');
+  assert.equal(app.el('todayMur').textContent, '0 MUR');
+  assert.equal(app.el('todayPocketHint').textContent, 'Pocket for today: not set');
+});
+
 test('render() paints totals from stored state using the configured rate', () => {
   const app = h({
     'budget.offline.v1': JSON.stringify({

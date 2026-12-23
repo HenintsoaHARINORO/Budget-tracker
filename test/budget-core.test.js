@@ -417,7 +417,7 @@ test('pocketFundError() and setPocketForDate() refuse a pocket larger than the p
 });
 
 test('pocket funding limit uses current available pot (after other pockets/savings)', () => {
-  const date = '2026-12-21';
+  const date = C.todayISO();
   const state = C.defaultState();
   state.entries.push(C.makeEntry('topup', 1000, 'Salary', date, 'top1', 1));
   state.entries.push(C.makeEntry('to_savings', 200, '', date, 'sav1', 2));
@@ -527,6 +527,21 @@ test('clearing a pocket refunds unused reserved money while keeping spent amount
   assert.equal(t.spentToday, 200);
 });
 
+test('unused pocket from past days returns to the pot, while today\'s pocket stays reserved', () => {
+  const entries = [
+    entry({ id: 't1', type: 'topup', amount: 1000, date: '2026-12-01' }),
+    entry({ id: 'p1', type: 'to_pocket', amount: 300, date: '2026-12-01' }),
+    entry({ id: 'e1', type: 'expense', amount: 120, date: '2026-12-01' }),
+    entry({ id: 'p2', type: 'to_pocket', amount: 200, date: '2026-12-02' }),
+    entry({ id: 'e2', type: 'expense', amount: 50, date: '2026-12-02' })
+  ];
+  const nextDay = C.computeTotals(entries, '2026-12-02');
+  // 1000 - 120 spent on 12-01 - 200 reserved for today's pocket
+  assert.equal(nextDay.pot, 680);
+  assert.equal(nextDay.spentToday, 50);
+  assert.equal(nextDay.toPocket, 500);
+});
+
 test('multiple pocket tranches across days and same day accumulate correctly', () => {
   const state = C.defaultState();
   state.entries.push(C.makeEntry('topup', 2000, 'Salary', '2026-12-01', 't1', 1));
@@ -542,6 +557,6 @@ test('multiple pocket tranches across days and same day accumulate correctly', (
   assert.equal(t1.pot, 1550, '2000 - 300 - 150');
   assert.equal(t1.spentToday, 250);
   const t2 = C.computeTotals(state.entries, '2026-12-02');
-  assert.equal(t2.pot, 1550);
+  assert.equal(t2.pot, 1600, 'unused 50 from 12-01 returns; 12-02 pocket stays reserved');
   assert.equal(t2.spentToday, 50);
 });

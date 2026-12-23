@@ -254,11 +254,15 @@
     // For legacy/unfunded spending (no pocket for that day, or overspend beyond the
     // pocket), deduct only the unfunded excess so we never double-deduct funded expenses.
     let unfundedExpenses = 0;
+    let returnedUnused = 0;
     const dates = new Set(Object.keys(spentByDate).concat(Object.keys(pocketByDate)));
     for (const date of dates) {
       const spent = spentByDate[date] || 0;
       const pocket = pocketByDate[date] || 0;
       unfundedExpenses += Math.max(0, spent - pocket);
+      if (typeof today === 'string' && date < today) {
+        returnedUnused += Math.max(0, pocket - spent);
+      }
     }
 
     return {
@@ -268,7 +272,7 @@
       fromSavings,
       toPocket,
       spentToday,
-      pot: round2(topups - toPocket - toSavings + fromSavings - unfundedExpenses),
+      pot: round2(topups - toPocket - toSavings + fromSavings - unfundedExpenses + returnedUnused),
       savings: round2(toSavings - fromSavings)
     };
   }
