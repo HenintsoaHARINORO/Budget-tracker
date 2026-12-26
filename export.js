@@ -77,8 +77,9 @@
 
     const dates = Object.keys(groups).sort();
     const days = [];
+    const today = options.today || Core.todayISO();
     let previous = from
-      ? sumsFor(all.filter((e) => e.date < from))
+      ? Core.computeTotals(all.filter((e) => e.date < from), today)
       : { pot: 0, savings: 0 };
 
     for (const date of dates) {
@@ -91,27 +92,45 @@
       let expenses = 0;
       let saved = 0;
 
+      const pocket = dayEntries
+        .filter((e) => e.type === 'to_pocket')
+        .reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
+
+      const makeRow = (e, mur, label) => ({
+        id: e.id,
+        date,
+        time: timeOf(e.createdAt),
+        type: label,
+        rawType: e.type,
+        note: e.note && e.note.trim() ? e.note.trim() : label,
+        mur,
+        ar: round2(mur * rate),
+        potAfter: pot,
+        savingsAfter: savings
+      });
+
       const rows = dayEntries.map((e) => {
         const amount = Number(e.amount) || 0;
-        const delta = potDelta(e.type) * amount;
-        pot = round2(pot + delta);
+        let change = potDelta(e.type) * amount;
+        if (e.type === 'expense') {
+          const before = Math.max(0, expenses - pocket);
+          expenses = round2(expenses + amount);
+          change = -(Math.max(0, expenses - pocket) - before);
+        }
+        pot = round2(pot + change);
         savings = round2(savings + savingsDelta(e.type) * amount);
-        if (delta > 0) inflow += delta; else outflow += -delta;
-        if (e.type === 'expense') expenses += amount;
+        if (change > 0) inflow += change; else outflow += -change;
         if (e.type === 'to_savings') saved += amount;
-        return {
-          id: e.id,
-          date: e.date,
-          time: timeOf(e.createdAt),
-          type: Core.typeLabel(e.type),
-          rawType: e.type,
-          note: e.note && e.note.trim() ? e.note.trim() : Core.typeLabel(e.type),
-          mur: delta,
-          ar: round2(delta * rate),
-          potAfter: pot,
-          savingsAfter: savings
-        };
+        const shown = e.type === 'expense' ? -amount : potDelta(e.type) * amount;
+        return makeRow(e, shown, Core.typeLabel(e.type));
       });
+
+      const returned = date < today ? Math.max(0, round2(pocket - expenses)) : 0;
+      if (returned > 0) {
+        pot = round2(pot + returned);
+        inflow += returned;
+        rows.push(makeRow({ id: 'return-' + date, type: 'pocket_return' }, returned, 'Pocket return'));
+      }
 
       days.push({
         date,
@@ -386,7 +405,7 @@
         + numberCell(ref(8, r), day.openingSavings, 6)
         + '</row>');
 
-      const firstRow = r + 1;
+      
       for (const row of day.rows) {
         r++;
         rows.push(`<row r="${r}">`
@@ -400,13 +419,13 @@
           + numberCell(ref(8, r), row.savingsAfter, 6)
           + '</row>');
       }
-      const lastRow = r;
+      
 
       r++;
       rows.push(`<row r="${r}">`
         + textCell(ref(1, r), day.date, 4)
         + textCell(ref(4, r), 'DAY NET', 5)
-        + numberCell(ref(5, r), day.net, 9, `SUM(E${firstRow}:E${lastRow})`)
+        + numberCell(ref(5, r), day.net, 9)
         + numberCell(ref(6, r), day.net * statement.rate, 9, `E${r}*${num(statement.rate)}`)
         + numberCell(ref(7, r), day.closingPot, 9)
         + numberCell(ref(8, r), day.closingSavings, 9)

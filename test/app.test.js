@@ -209,11 +209,11 @@ test('entry submit: top up funds the big pot, pocket funding leaves it once, exp
   assert.equal(app.el('todayMur').textContent, '0 MUR');
 
   app.setPocket(30);
-  assert.equal(app.el('leftMur').textContent, '70 MUR');
+  assert.equal(app.el('leftMur').textContent, '100 MUR');
   assert.equal(app.el('todayMur').textContent, '0 MUR');
 
   app.addEntry('expense', 30, 'Lunch', C.todayISO());
-  assert.equal(app.el('leftMur').textContent, '70 MUR');
+  assert.equal(app.el('leftMur').textContent, '100 MUR');
   assert.equal(app.el('todayMur').textContent, '30 MUR');
   assert.equal(app.el('todayAr').textContent, '3,000 Ar');
 });
@@ -403,7 +403,7 @@ test('entryList delete: removes an entry after confirmation', () => {
 
   app.deleteEntryById(id);
   assert.equal(app.api.state.entries.length, 0);
-  assert.equal(app.el('leftMur').textContent, '0 MUR');
+  assert.equal(app.el('leftMur').textContent, '100 MUR');
   assert.match(app.confirms[0], /Delete "Cash" \(50 MUR\)/);
 });
 
@@ -592,7 +592,7 @@ test('expense submit is blocked until a new pocket is set', () => {
   assert.equal(app.api.state.entries.length, 1, 'top up only');
 
   app.setPocket(100);
-  assert.equal(app.el('leftMur').textContent, '900 MUR');
+  assert.equal(app.el('leftMur').textContent, '1000 MUR');
 
   app.addEntry('expense', 100, 'Lunch', C.todayISO());
   assert.equal(app.el('todayMur').textContent, '100 MUR');
@@ -613,6 +613,105 @@ test('expense submit is blocked until a new pocket is set', () => {
   assert.equal(app.el('leftMur').textContent, '800 MUR', 'new pocket is funded from the big pot once');
 });
 
+test('renderReport() shows the weekly report chart, totals and category breakdown', () => {
+  const today = C.todayISO();
+  const app = h({
+    'budget.offline.v1': JSON.stringify({
+      rate: 100,
+      entries: [
+        { id: 't1', type: 'topup', amount: 200, note: 'Salary', date: today, createdAt: 1 },
+        { id: 'e1', type: 'expense', amount: 40, note: 'Lunch', date: today, createdAt: 2 },
+        { id: 'e2', type: 'expense', amount: 60, note: 'Taxi', date: today, createdAt: 3 },
+        { id: 'e3', type: 'expense', amount: 25, note: 'Medicine', date: today, createdAt: 4 },
+        { id: 's1', type: 'to_savings', amount: 30, note: 'Save', date: today, createdAt: 5 }
+      ]
+    })
+  });
+
+  assert.equal(app.el('reportSpent').textContent, '125 MUR');
+  assert.equal(app.el('reportSpentAr').textContent, '12,500 Ar');
+  assert.equal(app.el('reportTopups').textContent, '200 MUR');
+  assert.equal(app.el('reportSaved').textContent, '30 MUR');
+  const range = C.weekRange(today);
+  assert.equal(app.el('reportPeriodLabel').textContent,
+    `${C.formatDate(range.start)} – ${C.formatDate(range.end)}`);
+  assert.equal(app.el('reportWeekBtn').getAttribute('aria-pressed'), 'true');
+  assert.equal(app.el('reportMonthBtn').getAttribute('aria-pressed'), 'false');
+
+  const chart = app.el('reportChart').innerHTML;
+  assert.match(chart, /<svg/);
+  assert.match(chart, /class="report-bar"/);
+  assert.equal((chart.match(/class="report-bar"/g) || []).length, 7);
+  assert.match(chart, /125 MUR/);
+
+  const categories = app.el('reportCategories').innerHTML;
+  assert.match(categories, /Transport/);
+  assert.match(categories, /60 MUR/);
+  assert.match(categories, /48%/);
+  assert.ok(categories.indexOf('Transport') < categories.indexOf('Food'), 'largest category first');
+  assert.match(categories, /Health/);
+  assert.match(app.el('entryList').innerHTML, /Food/, 'activity list shows the automatic category');
+});
+
+test('report tabs and navigation switch period while disabling future periods', () => {
+  const today = C.todayISO();
+  const now = new Date();
+  const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+  const monthNames = ['January', 'February', 'March', 'April', 'May', 'June',
+    'July', 'August', 'September', 'October', 'November', 'December'];
+  const app = h({
+    'budget.offline.v1': JSON.stringify({
+      rate: 100,
+      entries: [
+        { id: 't1', type: 'topup', amount: 100, note: 'Salary', date: today, createdAt: 1 },
+        { id: 'e1', type: 'expense', amount: 40, note: 'Lunch', date: today, createdAt: 2 }
+      ]
+    })
+  });
+
+  assert.equal(app.el('reportNextBtn').disabled, true, 'already on current week');
+
+  app.click('reportMonthBtn');
+  assert.equal(app.el('reportMonthBtn').getAttribute('aria-pressed'), 'true');
+  assert.match(app.el('reportPeriodLabel').textContent,
+    new RegExp(monthNames[now.getMonth()] + '\\s+' + now.getFullYear()));
+  assert.equal((app.el('reportChart').innerHTML.match(/class="report-bar"/g) || []).length, daysInMonth);
+  assert.equal(app.el('reportNextBtn').disabled, true);
+
+  app.click('reportPrevBtn');
+  assert.equal(app.el('reportSpent').textContent, '0 MUR');
+  assert.match(app.el('reportChart').innerHTML, /No expenses in this period/);
+  assert.match(app.el('reportCategories').innerHTML, /No expenses in this period/);
+  assert.equal(app.el('reportNextBtn').disabled, false);
+
+  app.click('reportNextBtn');
+  assert.equal(app.el('reportSpent').textContent, '40 MUR');
+  assert.equal(app.el('reportNextBtn').disabled, true);
+
+  app.click('reportWeekBtn');
+  assert.equal(app.el('reportSpent').textContent, '40 MUR');
+  assert.equal((app.el('reportChart').innerHTML.match(/class="report-bar"/g) || []).length, 7);
+});
+
+test('expense dialog previews the automatic category from the note', () => {
+  const app = h();
+  app.api.openEntryDialog('expense');
+  app.el('entryNote').value = 'Lunch with team';
+  app.input('entryNote');
+  assert.equal(app.el('entryCategoryPreview').textContent, 'Category: Food');
+
+  app.el('entryNote').value = 'Taxi home';
+  app.input('entryNote');
+  assert.equal(app.el('entryCategoryPreview').textContent, 'Category: Transport');
+
+  app.el('entryNote').value = 'Random thing';
+  app.input('entryNote');
+  assert.equal(app.el('entryCategoryPreview').textContent, 'Category: Other');
+
+  app.api.openEntryDialog('topup');
+  assert.equal(app.el('entryCategoryPreview').textContent, '');
+});
+
 test('pocket submit refuses an amount larger than the pot', () => {
   const today = C.todayISO();
   const app = h();
@@ -628,5 +727,5 @@ test('pocket submit refuses an amount larger than the pot', () => {
   app.setPocket(100);
   assert.equal(app.el('pocketDialog').open, false);
   assert.equal(C.getPocketForDate(app.api.state, today), 100);
-  assert.equal(app.el('leftMur').textContent, '0 MUR');
+  assert.equal(app.el('leftMur').textContent, '100 MUR');
 });

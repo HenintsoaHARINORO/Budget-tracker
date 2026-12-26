@@ -67,6 +67,18 @@
   const rateHint = $('rateHint');
   const settingsError = $('settingsError');
   const reportStatus = $('reportStatus');
+  const reportPeriodLabel = $('reportPeriodLabel');
+  const reportSpent = $('reportSpent');
+  const reportSpentAr = $('reportSpentAr');
+  const reportTopups = $('reportTopups');
+  const reportSaved = $('reportSaved');
+  const reportChart = $('reportChart');
+  const reportCategories = $('reportCategories');
+  const reportWeekBtn = $('reportWeekBtn');
+  const reportMonthBtn = $('reportMonthBtn');
+  const reportPrevBtn = $('reportPrevBtn');
+  const reportNextBtn = $('reportNextBtn');
+  const entryCategoryPreview = $('entryCategoryPreview');
 
   const pocketDialog = $('pocketDialog');
   const pocketForm = $('pocketForm');
@@ -76,6 +88,8 @@
   const pocketError = $('pocketError');
 
   let currentEntryType = 'expense';
+  let reportType = 'week';
+  let reportAnchor = C.todayISO();
 
   // ---------- Render ----------
   function computeSpendAlert() {
@@ -133,6 +147,123 @@
       : `You spent ${C.formatMur(data.spentToday, state.mainCurrency)} today, which is ${a.percent}% of your ${C.formatMur(data.pocket, state.mainCurrency)} pocket. That has reached the ${a.thresholdPercent}% alert level.`;
   }
 
+  function formatReportPeriod(report) {
+    if (report.type === 'month') {
+      const parts = report.start.split('-').map(Number);
+      return new Date(parts[0], parts[1] - 1, 1)
+        .toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
+    }
+    return `${C.formatDate(report.start)} – ${C.formatDate(report.end)}`;
+  }
+
+  function renderReportChart(report) {
+    if (report.spent === 0) {
+      return '<p class="report-empty">No expenses in this period.</p>';
+    }
+    const width = 700;
+    const height = 190;
+    const left = 44;
+    const right = 12;
+    const top = 18;
+    const bottom = 30;
+    const base = height - bottom;
+    const plotHeight = base - top;
+    const count = report.daily.length;
+    const slot = (width - left - right) / count;
+    const barWidth = Math.max(4, Math.min(34, slot * 0.62));
+    const maxSpent = Math.max.apply(null, report.daily.map((d) => d.spent).concat([1]));
+    const round1 = (n) => Math.round(n * 10) / 10;
+
+    const bars = report.daily.map((d, i) => {
+      const h = d.spent > 0 ? Math.max(2, (d.spent / maxSpent) * plotHeight) : 0;
+      const x = left + i * slot + (slot - barWidth) / 2;
+      const y = base - h;
+      return `<rect class="report-bar" x="${round1(x)}" y="${round1(y)}" width="${round1(barWidth)}" height="${round1(h)}" rx="2"><title>${C.escapeHtml(d.date)} · ${C.escapeHtml(C.formatMur(d.spent, state.mainCurrency))}</title></rect>`;
+    }).join('');
+
+    const labels = report.daily.map((d, i) => {
+      let text = '';
+      if (report.type === 'week') {
+        const parts = d.date.split('-').map(Number);
+        text = new Date(parts[0], parts[1] - 1, parts[2])
+          .toLocaleDateString('en-GB', { weekday: 'short' });
+      } else {
+        const day = Number(d.date.slice(8, 10));
+        if (i === 0 || day % 5 === 0 || i === count - 1) text = String(day);
+      }
+      if (!text) return '';
+      const cx = left + i * slot + slot / 2;
+      return `<text class="report-axis-label" x="${round1(cx)}" y="${height - 9}" text-anchor="middle">${C.escapeHtml(text)}</text>`;
+    }).join('');
+
+    return `<svg class="report-chart-svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="${C.escapeHtml('Daily spending for ' + formatReportPeriod(report))}">`
+      + `<line class="report-axis" x1="${left}" y1="${base}" x2="${width - right}" y2="${base}"/>`
+      + `<text class="report-chart-scale" x="${left - 6}" y="${top + 8}" text-anchor="end">${C.escapeHtml(C.formatMur(maxSpent, state.mainCurrency))}</text>`
+      + `<text class="report-chart-scale" x="${left - 6}" y="${base}" text-anchor="end">0</text>`
+      + bars
+      + labels
+      + '</svg>';
+  }
+
+  function renderReportCategories(report) {
+    if (!report.categories.length) {
+      return '<p class="report-empty">No expenses in this period.</p>';
+    }
+    const label = report.transactions === 1 ? '1 expense' : `${report.transactions} expenses`;
+    const items = report.categories.map((item) => `
+      <li class="report-category" data-category="${C.escapeHtml(item.category)}">
+        <div class="report-category-head">
+          <span class="report-category-name">${C.escapeHtml(item.category)}</span>
+          <span class="report-category-amount">${C.escapeHtml(C.formatMur(item.amount, state.mainCurrency))} · ${item.percent}%</span>
+        </div>
+        <div class="report-category-track"><div class="report-category-fill" style="width:${item.percent}%"></div></div>
+      </li>`).join('');
+    return `<div class="report-subhead"><p class="report-subtitle">By category</p><p class="muted">${label}</p></div>`
+      + `<ul class="report-category-list">${items}</ul>`;
+  }
+
+  function renderReport() {
+    const report = C.buildPeriodReport(state.entries, reportType, reportAnchor);
+    if (!report) return;
+    const today = C.todayISO();
+    const isCurrent = report.end >= today;
+
+    reportPeriodLabel.textContent = formatReportPeriod(report);
+    reportSpent.textContent = C.formatMur(report.spent, state.mainCurrency);
+    reportSpentAr.textContent = formatAr(report.spent);
+    reportTopups.textContent = C.formatMur(report.topups, state.mainCurrency);
+    reportSaved.textContent = C.formatMur(report.saved, state.mainCurrency);
+    reportChart.innerHTML = renderReportChart(report);
+    reportCategories.innerHTML = renderReportCategories(report);
+
+    reportNextBtn.disabled = isCurrent;
+    if (isCurrent) reportNextBtn.setAttribute('aria-disabled', 'true');
+    else reportNextBtn.removeAttribute('aria-disabled');
+
+    reportWeekBtn.classList.toggle('is-active', reportType === 'week');
+    reportMonthBtn.classList.toggle('is-active', reportType === 'month');
+    reportWeekBtn.setAttribute('aria-pressed', reportType === 'week' ? 'true' : 'false');
+    reportMonthBtn.setAttribute('aria-pressed', reportType === 'month' ? 'true' : 'false');
+  }
+
+  function selectReportType(type) {
+    reportType = type === 'month' ? 'month' : 'week';
+    reportAnchor = C.todayISO();
+    renderReport();
+  }
+
+  function shiftReportPeriod(delta) {
+    const next = C.shiftPeriod(reportType, reportAnchor, delta);
+    if (!next) return;
+    reportAnchor = next;
+    renderReport();
+  }
+
+  reportWeekBtn.addEventListener('click', () => selectReportType('week'));
+  reportMonthBtn.addEventListener('click', () => selectReportType('month'));
+  reportPrevBtn.addEventListener('click', () => shiftReportPeriod(-1));
+  reportNextBtn.addEventListener('click', () => shiftReportPeriod(1));
+
   function render() {
     const t = computeTotals();
     const alertInfo = computeSpendAlert();
@@ -145,6 +276,7 @@
     savingsAr.textContent = formatAr(t.savings);
     rateLabel.textContent = `1 ${state.mainCurrency} = ${C.formatRateNumber(state.rate)} ${state.altCurrency}`;
     renderSpendAlert(alertInfo);
+    renderReport();
     renderCurrencyLabels();
     renderEntries();
   }
@@ -207,7 +339,8 @@
 
     entryList.innerHTML = entries.map((e) => {
       const title = C.entryTitle(e);
-      const meta = C.entryMeta(e);
+      const category = e.type === 'expense' ? ` · ${C.classifyExpense(e)}` : '';
+      const meta = C.entryMeta(e) + category;
       const sign = C.amountPrefix(e.type);
       return `
         <li class="entry-item" data-id="${C.escapeHtml(e.id)}">
@@ -263,8 +396,18 @@
     entryDate.value = C.todayISO();
     entryError.textContent = '';
     updateEntryPreview();
+    updateExpenseCategoryPreview();
     openDialog(entryDialog);
     entryAmount.focus();
+  }
+
+  function updateExpenseCategoryPreview() {
+    if (!entryCategoryPreview) return;
+    if (currentEntryType !== 'expense') {
+      entryCategoryPreview.textContent = '';
+      return;
+    }
+    entryCategoryPreview.textContent = `Category: ${C.classifyExpense(entryNote.value)}`;
   }
 
   function updateEntryPreview() {
@@ -277,6 +420,7 @@
   }
 
   entryAmount.addEventListener('input', updateEntryPreview);
+  entryNote.addEventListener('input', updateExpenseCategoryPreview);
   $('addExpenseBtn').addEventListener('click', () => openEntryDialog('expense'));
   $('addTopupBtn').addEventListener('click', () => openEntryDialog('topup'));
   $('closeEntryDialog').addEventListener('click', () => closeDialog(entryDialog));
@@ -611,6 +755,8 @@
     render,
     renderEntries,
     renderCurrencyLabels,
+    renderReport,
+    updateExpenseCategoryPreview,
     openDialog,
     closeDialog,
     wireBackdropClose,

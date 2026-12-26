@@ -77,6 +77,41 @@
         </button>
       </section>
 
+      <section class="spending-report" aria-label="Spending report">
+        <div class="section-head report-head">
+          <div>
+            <h2>Spending report</h2>
+            <p class="muted" id="reportPeriodLabel"></p>
+          </div>
+          <div class="report-tabs" role="group" aria-label="Report period">
+            <button type="button" class="tab-btn is-active" id="reportWeekBtn" aria-pressed="true">Weekly</button>
+            <button type="button" class="tab-btn" id="reportMonthBtn" aria-pressed="false">Monthly</button>
+          </div>
+        </div>
+        <div class="report-nav-row">
+          <button type="button" class="icon-btn report-nav" id="reportPrevBtn" aria-label="Previous period" title="Previous period">‹</button>
+          <div class="report-summary">
+            <div class="report-stat report-stat-main">
+              <p class="card-label">Spent</p>
+              <p class="report-value" id="reportSpent">0 MUR</p>
+              <p class="card-sub" id="reportSpentAr">0 Ar</p>
+            </div>
+            <div class="report-stat">
+              <p class="card-label">Top up</p>
+              <p class="report-value small" id="reportTopups">0 MUR</p>
+            </div>
+            <div class="report-stat">
+              <p class="card-label">Saved</p>
+              <p class="report-value small" id="reportSaved">0 MUR</p>
+            </div>
+          </div>
+          <button type="button" class="icon-btn report-nav" id="reportNextBtn" aria-label="Next period" title="Next period">›</button>
+        </div>
+        <div class="report-chart" id="reportChart"></div>
+        <div class="report-categories" id="reportCategories"></div>
+        <p class="report-hint">Expenses are classified automatically from their note (e.g. Lunch → Food, Taxi → Transport).</p>
+      </section>
+
       <section class="reports" aria-label="Reports">
         <div class="section-head">
           <h2>Statements</h2>
@@ -130,6 +165,7 @@
         <label class="field">
           <span>Note <span class="muted">(optional)</span></span>
           <input type="text" id="entryNote" maxlength="80" placeholder="e.g. Lunch">
+          <span class="field-hint" id="entryCategoryPreview"></span>
         </label>
         <label class="field">
           <span>Date</span>

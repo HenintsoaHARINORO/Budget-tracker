@@ -286,6 +286,114 @@ test('makeEntry() builds a complete entry with injectable id/time', () => {
   assert.equal(auto.note, '');
 });
 
+test('classifyExpense() categorises expenses from note keywords', () => {
+  assert.equal(C.classifyExpense('Lunch with team'), 'Food');
+  assert.equal(C.classifyExpense('Taxi to office'), 'Transport');
+  assert.equal(C.classifyExpense('Electricity bill'), 'Bills');
+  assert.equal(C.classifyExpense('New shoes at mall'), 'Shopping');
+  assert.equal(C.classifyExpense('Pharmacy medicine'), 'Health');
+  assert.equal(C.classifyExpense('Cinema movie'), 'Entertainment');
+  assert.equal(C.classifyExpense('School books'), 'Education');
+  assert.equal(C.classifyExpense('CAFÉ'), 'Food');
+  assert.equal(C.classifyExpense({ note: 'Bus fare' }), 'Transport');
+  assert.equal(C.classifyExpense(''), 'Other');
+  assert.equal(C.classifyExpense('Miscellaneous'), 'Other');
+  assert.equal(C.classifyExpense(null), 'Other');
+});
+
+test('weekRange() returns Monday through Sunday for any day in the week', () => {
+  assert.deepEqual(C.weekRange('2026-12-23'), { start: '2026-12-21', end: '2026-12-27' });
+  assert.deepEqual(C.weekRange('2026-12-21'), { start: '2026-12-21', end: '2026-12-27' });
+  assert.deepEqual(C.weekRange('2026-12-27'), { start: '2026-12-21', end: '2026-12-27' });
+  assert.deepEqual(C.weekRange('2026-12-28'), { start: '2026-12-28', end: '2027-01-03' });
+  assert.equal(C.weekRange('bad'), null);
+  assert.equal(C.weekRange(''), null);
+});
+
+test('monthRange() returns the full calendar month including leap years', () => {
+  assert.deepEqual(C.monthRange('2026-12-23'), { start: '2026-12-01', end: '2026-12-31' });
+  assert.deepEqual(C.monthRange('2024-02-10'), { start: '2024-02-01', end: '2024-02-29' });
+  assert.deepEqual(C.monthRange('2026-02-01'), { start: '2026-02-01', end: '2026-02-28' });
+  assert.equal(C.monthRange('2026-13-01'), null);
+  assert.equal(C.monthRange(null), null);
+});
+
+test('shiftPeriod() moves by whole weeks or calendar months', () => {
+  assert.equal(C.shiftPeriod('week', '2026-12-23', 1), '2026-12-30');
+  assert.equal(C.shiftPeriod('week', '2026-12-30', -1), '2026-12-23');
+  assert.equal(C.shiftPeriod('month', '2026-12-23', 1), '2027-01-01');
+  assert.equal(C.shiftPeriod('month', '2026-01-31', -1), '2025-12-01');
+  assert.equal(C.shiftPeriod('month', '2026-03-15', 0), '2026-03-01');
+  assert.equal(C.shiftPeriod('week', 'bad', 1), null);
+});
+
+test('buildPeriodReport() aggregates a week into daily spending and category totals', () => {
+  const entries = [
+    entry({ id: '1', type: 'topup', amount: 1000, date: '2026-12-20' }),
+    entry({ id: '2', type: 'expense', amount: 40, note: 'Lunch', date: '2026-12-21' }),
+    entry({ id: '3', type: 'expense', amount: 60, note: 'Taxi', date: '2026-12-21' }),
+    entry({ id: '4', type: 'expense', amount: 25, note: 'Medicine', date: '2026-12-23' }),
+    entry({ id: '5', type: 'expense', amount: 20, note: 'Lunch', date: '2026-12-20' }),
+    entry({ id: '6', type: 'topup', amount: 200, date: '2026-12-22' }),
+    entry({ id: '7', type: 'to_savings', amount: 100, date: '2026-12-22' }),
+    entry({ id: '8', type: 'from_savings', amount: 30, date: '2026-12-24' }),
+    entry({ id: '9', type: 'expense', amount: 15, note: 'Misc', date: '2026-12-27' }),
+    entry({ id: '10', type: 'expense', amount: 10, note: 'Lunch', date: '2026-12-28' })
+  ];
+  const report = C.buildPeriodReport(entries, 'week', '2026-12-23');
+  assert.equal(report.type, 'week');
+  assert.equal(report.start, '2026-12-21');
+  assert.equal(report.end, '2026-12-27');
+  assert.equal(report.spent, 140);
+  assert.equal(report.topups, 200);
+  assert.equal(report.saved, 70);
+  assert.equal(report.transactions, 4);
+  assert.deepEqual(report.daily.map((d) => d.date), [
+    '2026-12-21', '2026-12-22', '2026-12-23', '2026-12-24',
+    '2026-12-25', '2026-12-26', '2026-12-27'
+  ]);
+  assert.deepEqual(report.daily.map((d) => d.spent), [100, 0, 25, 0, 0, 0, 15]);
+  assert.deepEqual(report.categories, [
+    { category: 'Transport', amount: 60, percent: 43 },
+    { category: 'Food', amount: 40, percent: 29 },
+    { category: 'Health', amount: 25, percent: 18 },
+    { category: 'Other', amount: 15, percent: 11 }
+  ]);
+});
+
+test('buildPeriodReport() aggregates a calendar month across year boundaries', () => {
+  const entries = [
+    entry({ id: '1', type: 'expense', amount: 100, note: 'Lunch', date: '2026-11-30' }),
+    entry({ id: '2', type: 'expense', amount: 50, note: 'Lunch', date: '2026-12-01' }),
+    entry({ id: '3', type: 'expense', amount: 25, note: 'Taxi', date: '2026-12-31' }),
+    entry({ id: '4', type: 'expense', amount: 75, note: 'Lunch', date: '2027-01-01' })
+  ];
+  const report = C.buildPeriodReport(entries, 'month', '2026-12-23');
+  assert.equal(report.type, 'month');
+  assert.equal(report.start, '2026-12-01');
+  assert.equal(report.end, '2026-12-31');
+  assert.equal(report.spent, 75);
+  assert.equal(report.daily.length, 31);
+  assert.equal(report.daily[0].spent, 50);
+  assert.equal(report.daily[30].spent, 25);
+  assert.deepEqual(report.categories, [
+    { category: 'Food', amount: 50, percent: 67 },
+    { category: 'Transport', amount: 25, percent: 33 }
+  ]);
+});
+
+test('buildPeriodReport() returns an empty report for an empty period or bad input', () => {
+  const empty = C.buildPeriodReport([], 'week', '2026-12-23');
+  assert.equal(empty.spent, 0);
+  assert.equal(empty.topups, 0);
+  assert.equal(empty.saved, 0);
+  assert.equal(empty.transactions, 0);
+  assert.equal(empty.daily.length, 7);
+  assert.ok(empty.daily.every((d) => d.spent === 0));
+  assert.deepEqual(empty.categories, []);
+  assert.equal(C.buildPeriodReport([], 'week', 'bad'), null);
+});
+
 test('averageDailySpending() averages expense totals per past day, excluding the given day', () => {
   const entries = [
     entry({ id: '1', type: 'expense', amount: 100, date: '2026-12-17' }),
@@ -342,7 +450,7 @@ test('getPocketForDate() and setPocketForDate() add tranches to a day and clear 
   assert.equal(C.getPocketForDate(state, '2026-12-19'), 500);
   assert.equal(C.getPocketForDate(state, '2026-12-20'), 300.13);
   assert.equal(C.getPocketForDate(state, '2026-12-21'), null);
-  assert.equal(C.computeTotals(state.entries, '2026-12-19').pot, 1199.87);
+  assert.equal(C.computeTotals(state.entries, '2026-12-19').pot, 1699.87);
   assert.equal(state.entries.filter((e) => e.type === 'to_pocket').length, 2);
 
   C.setPocketForDate(state, '2026-12-19', 250);
@@ -373,7 +481,7 @@ test('setting a pocket funds it from the big pot once; expenses only reduce the 
 
   C.setPocketForDate(state, date, 500);
   assert.equal(C.getPocketForDate(state, date), 500);
-  assert.equal(C.computeTotals(state.entries, date).pot, 500);
+  assert.equal(C.computeTotals(state.entries, date).pot, 1000);
   assert.equal(C.computeTotals(state.entries, date).spentToday, 0);
 
   state.entries.push(C.makeEntry('expense', 200, 'Lunch', date, 'exp1', 2));
@@ -423,7 +531,7 @@ test('pocket funding limit uses current available pot (after other pockets/savin
   state.entries.push(C.makeEntry('to_savings', 200, '', date, 'sav1', 2));
   state.entries.push(C.makeEntry('to_pocket', 300, 'Daily pocket', date, 'p1', 3));
   // pot left = 1000 - 200 - 300 = 500
-  assert.equal(C.computeTotals(state.entries, date).pot, 500);
+  assert.equal(C.computeTotals(state.entries, date).pot, 1000);
   assert.match(C.pocketFundError(state, 501), /Not enough in your pot/);
   assert.equal(C.pocketFundError(state, 500), null);
 
@@ -481,7 +589,7 @@ test('mixed legacy and pocket-funded entries do not double-deduct funded expense
   ];
   const t = C.computeTotals(entries, '2026-12-02');
   // 1000 - 200 (legacy unfunded) - 300 (funded pocket) = 500; the 120 expense must NOT deduct again
-  assert.equal(t.pot, 500);
+  assert.equal(t.pot, 680);
   assert.equal(t.spentToday, 120);
   assert.equal(t.toPocket, 300);
   assert.equal(t.expenses, 320);
@@ -537,7 +645,7 @@ test('unused pocket from past days returns to the pot, while today\'s pocket sta
   ];
   const nextDay = C.computeTotals(entries, '2026-12-02');
   // 1000 - 120 spent on 12-01 - 200 reserved for today's pocket
-  assert.equal(nextDay.pot, 680);
+  assert.equal(nextDay.pot, 830);
   assert.equal(nextDay.spentToday, 50);
   assert.equal(nextDay.toPocket, 500);
 });

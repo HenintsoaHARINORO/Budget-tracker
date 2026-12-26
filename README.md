@@ -7,6 +7,8 @@ A simple, offline-first budget manager. Everything is accumulated (no monthly re
 - **What's left** (main pot, all time)
 - **Spent today** with an additive per-day **pocket** (cash brought outside). Adding a pocket moves that money out of the big pot once; expenses then reduce only the pocket. Any pocket money left unused at the end of the day goes back to the big pot automatically
 - **Daily pocket alert**: warning at 60% of today's pocket; once the pocket is fully used, expenses are blocked until you **add another pocket**, and the app says **You have used your pocket for today**
+- **Automatic expense classification**: expenses are categorised from note keywords (e.g. Lunch → Food, Taxi → Transport) and shown in the activity list
+- **Weekly and monthly reports**: daily spending bar chart with period totals and a category breakdown; navigate previous/next periods (weeks run Monday–Sunday)
 - **Savings** (separate pot)
 - **Top up** / **Add expense** (expense needs a pocket with money left; top ups are always allowed)
 - **Move money** between Pot and Savings (both ways)
