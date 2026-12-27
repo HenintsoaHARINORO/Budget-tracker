@@ -110,7 +110,10 @@ test('activate deletes stale caches and claims clients', async () => {
   sw.dispatch('activate', { waitUntil(p) { done = p; } });
   await done;
 
-  assert.deepEqual(sw.deleted, ['budget-offline-v11', 'budget-offline-v10', 'old-cache']);
+  const current = CODE.match(/CACHE_NAME = '([^']+)'/)[1];
+  assert.deepEqual(Array.from(sw.deleted),
+    ['budget-offline-v12', 'budget-offline-v11', 'budget-offline-v10', 'old-cache']
+      .filter((name) => name !== current));
   assert.equal(sw.claimed.length, 1);
 });
 

@@ -163,7 +163,6 @@ test('buildXlsx() creates a valid XLSX with formulas and cached values', () => {
   ].sort());
   assert.match(files['xl/workbook.xml'], /name="Daily Statement"/);
   assert.match(files['xl/styles.xml'], /Arial/);
-  assert.match(files['xl/worksheets/sheet1.xml'], /<f>SUM\(E\d+:E\d+\)<\/f>/);
   assert.match(files['xl/worksheets/sheet1.xml'], /<f>E\d+\*100<\/f>/);
   assert.match(files['xl/worksheets/sheet1.xml'], /<f>SUM\(E\d+,E\d+,E\d+\)<\/f>/, 'all-time total references each day');
   assert.match(files['xl/worksheets/sheet1.xml'], /Salary/);

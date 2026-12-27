@@ -22,10 +22,13 @@
 
   // First matching rule wins. Edit the keywords to suit your notes.
   const CATEGORY_RULES = [
-    ['Transport', /\b(metro|bus|taxi|frais|port louis|quatre born\w*|rose hill|fuel|petrol)\b/i],
-    ['Food', /\b(lunch|dinner|breakfast|food|fruits?|pommes?|bananas?|garlic|citron|tomato\w*|kotomila|croquette|cheddar|chicken|tagliatelle|crevette|creme|coffee|groceries)\b/i],
+    ['Transport', /\b(metro|fare|bus|taxi|frais|port louis|quatre born\w*|rose hill|fuel|petrol)\b/i],
+    ['Food', /\b(lunch|dinner|breakfast|food|fruits?|pommes?|bananas?|garlic|citron|tomato\w*|kotomila|croquette|cheddar|chicken|tagliatelle|crevette|creme|coffee|cafe|groceries)\b/i],
     ['Bills', /\b(rent|electricity|water|internet|phone|bill)\b/i],
     ['Health', /\b(pharmacy|doctor|medicine)\b/i],
+    ['Shopping', /\b(shoes?|clothes|mall|shopping)\b/i],
+    ['Entertainment', /\b(cinema|movie|concert|games?)\b/i],
+    ['Education', /\b(school|books?|course|tuition)\b/i],
     ['Family', /\b(dada|neny|family)\b/i]
   ];
 
@@ -373,7 +376,7 @@
     const note = typeof entryOrNote === 'string'
       ? entryOrNote
       : (entryOrNote && entryOrNote.note) || '';
-    const rule = CATEGORY_RULES.find((r) => r[1].test(note));
+    const rule = CATEGORY_RULES.find((r) => r[1].test(note.normalize('NFD').replace(/[\u0300-\u036f]/g, '')));
     return rule ? rule[0] : 'Other';
   }
 
@@ -433,6 +436,7 @@
       const amt = Number(e.amount) || 0;
       if (e.type === 'topup') topups += amt;
       else if (e.type === 'to_savings') saved += amt;
+      else if (e.type === 'from_savings') saved -= amt;
       else if (e.type === 'expense') {
         spent += amt;
         transactions += 1;

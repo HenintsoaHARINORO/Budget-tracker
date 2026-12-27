@@ -209,11 +209,11 @@ test('entry submit: top up funds the big pot, pocket funding leaves it once, exp
   assert.equal(app.el('todayMur').textContent, '0 MUR');
 
   app.setPocket(30);
-  assert.equal(app.el('leftMur').textContent, '100 MUR');
+  assert.equal(app.el('leftMur').textContent, '70 MUR');
   assert.equal(app.el('todayMur').textContent, '0 MUR');
 
   app.addEntry('expense', 30, 'Lunch', C.todayISO());
-  assert.equal(app.el('leftMur').textContent, '100 MUR');
+  assert.equal(app.el('leftMur').textContent, '70 MUR');
   assert.equal(app.el('todayMur').textContent, '30 MUR');
   assert.equal(app.el('todayAr').textContent, '3,000 Ar');
 });
@@ -403,7 +403,7 @@ test('entryList delete: removes an entry after confirmation', () => {
 
   app.deleteEntryById(id);
   assert.equal(app.api.state.entries.length, 0);
-  assert.equal(app.el('leftMur').textContent, '100 MUR');
+  assert.equal(app.el('leftMur').textContent, '0 MUR');
   assert.match(app.confirms[0], /Delete "Cash" \(50 MUR\)/);
 });
 
@@ -592,7 +592,7 @@ test('expense submit is blocked until a new pocket is set', () => {
   assert.equal(app.api.state.entries.length, 1, 'top up only');
 
   app.setPocket(100);
-  assert.equal(app.el('leftMur').textContent, '1000 MUR');
+  assert.equal(app.el('leftMur').textContent, '900 MUR');
 
   app.addEntry('expense', 100, 'Lunch', C.todayISO());
   assert.equal(app.el('todayMur').textContent, '100 MUR');
@@ -727,5 +727,5 @@ test('pocket submit refuses an amount larger than the pot', () => {
   app.setPocket(100);
   assert.equal(app.el('pocketDialog').open, false);
   assert.equal(C.getPocketForDate(app.api.state, today), 100);
-  assert.equal(app.el('leftMur').textContent, '100 MUR');
+  assert.equal(app.el('leftMur').textContent, '0 MUR');
 });

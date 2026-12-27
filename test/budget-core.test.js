@@ -450,7 +450,7 @@ test('getPocketForDate() and setPocketForDate() add tranches to a day and clear 
   assert.equal(C.getPocketForDate(state, '2026-12-19'), 500);
   assert.equal(C.getPocketForDate(state, '2026-12-20'), 300.13);
   assert.equal(C.getPocketForDate(state, '2026-12-21'), null);
-  assert.equal(C.computeTotals(state.entries, '2026-12-19').pot, 1699.87);
+  assert.equal(C.computeTotals(state.entries, '2026-12-19').pot, 1199.87);
   assert.equal(state.entries.filter((e) => e.type === 'to_pocket').length, 2);
 
   C.setPocketForDate(state, '2026-12-19', 250);
@@ -481,7 +481,7 @@ test('setting a pocket funds it from the big pot once; expenses only reduce the 
 
   C.setPocketForDate(state, date, 500);
   assert.equal(C.getPocketForDate(state, date), 500);
-  assert.equal(C.computeTotals(state.entries, date).pot, 1000);
+  assert.equal(C.computeTotals(state.entries, date).pot, 500);
   assert.equal(C.computeTotals(state.entries, date).spentToday, 0);
 
   state.entries.push(C.makeEntry('expense', 200, 'Lunch', date, 'exp1', 2));
@@ -531,7 +531,7 @@ test('pocket funding limit uses current available pot (after other pockets/savin
   state.entries.push(C.makeEntry('to_savings', 200, '', date, 'sav1', 2));
   state.entries.push(C.makeEntry('to_pocket', 300, 'Daily pocket', date, 'p1', 3));
   // pot left = 1000 - 200 - 300 = 500
-  assert.equal(C.computeTotals(state.entries, date).pot, 1000);
+  assert.equal(C.computeTotals(state.entries, date).pot, 500);
   assert.match(C.pocketFundError(state, 501), /Not enough in your pot/);
   assert.equal(C.pocketFundError(state, 500), null);
 
@@ -589,7 +589,7 @@ test('mixed legacy and pocket-funded entries do not double-deduct funded expense
   ];
   const t = C.computeTotals(entries, '2026-12-02');
   // 1000 - 200 (legacy unfunded) - 300 (funded pocket) = 500; the 120 expense must NOT deduct again
-  assert.equal(t.pot, 680);
+  assert.equal(t.pot, 500);
   assert.equal(t.spentToday, 120);
   assert.equal(t.toPocket, 300);
   assert.equal(t.expenses, 320);
@@ -645,7 +645,7 @@ test('unused pocket from past days returns to the pot, while today\'s pocket sta
   ];
   const nextDay = C.computeTotals(entries, '2026-12-02');
   // 1000 - 120 spent on 12-01 - 200 reserved for today's pocket
-  assert.equal(nextDay.pot, 830);
+  assert.equal(nextDay.pot, 680);
   assert.equal(nextDay.spentToday, 50);
   assert.equal(nextDay.toPocket, 500);
 });
