@@ -97,7 +97,7 @@
     for (const date of Object.keys(days)) {
       const d = days[date];
       unfunded += Math.max(0, d.spent - d.pocket);
-      if (typeof today === 'string' && date <= today) {
+      if (typeof today === 'string' && date < today) {
         returned += Math.max(0, d.pocket - d.spent);
       }
     }
